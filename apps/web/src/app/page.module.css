@@ -2,6 +2,7 @@
 .header h1 { font-size: 16px; margin: 0; white-space: nowrap; }
 .search { flex: 1; max-width: 480px; }
 .layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; padding: 16px 20px; }
+.side { display: grid; gap: 16px; align-content: start; min-width: 0; }
 .main { display: grid; gap: 16px; align-content: start; min-width: 0; }
 @media (max-width: 800px) {
   .header { flex-wrap: wrap; gap: 12px; }

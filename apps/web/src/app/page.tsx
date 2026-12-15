@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AlertPanel } from "@/features/alerts/AlertPanel";
 import { StockChart } from "@/features/chart/StockChart";
 import { StockDetailPanel } from "@/features/stocks/StockDetailPanel";
 import { StockSearch } from "@/features/stocks/StockSearch";
@@ -19,8 +20,9 @@ export default function Home() {
         </div>
       </header>
       <div className={styles.layout}>
-        <aside>
+        <aside className={styles.side}>
           <Watchlist selectedCode={code} onSelect={setCode} />
+          <AlertPanel selectedCode={code} onSelect={setCode} />
         </aside>
         <main className={styles.main}>
           <StockDetailPanel code={code} />
