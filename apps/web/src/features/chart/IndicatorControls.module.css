@@ -1,0 +1,16 @@
+.controls { margin-top: 8px; font-size: 13px; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; }
+.row button, .actions button { padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.row button:hover, .actions button:hover { color: var(--text); }
+.row button[aria-pressed="true"] { background: var(--border); color: var(--text); }
+.row .settings { margin-left: auto; }
+
+.form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 20px; margin-top: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 6px; }
+.form fieldset { display: flex; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.form legend { padding: 0 0 6px; }
+.form label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.form input { width: 64px; padding: 5px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }
+.form p { flex-basis: 100%; margin: 0; }
+.form .hint { color: var(--muted); font-size: 12px; }
+.actions { display: flex; flex-basis: 100%; justify-content: flex-end; gap: 6px; }
+.actions .apply { border-color: var(--accent); color: var(--accent); }

@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { CANDLE_INTERVALS, type Candle, type CandleInterval } from "@stock/shared";
 import { startCandleFeed } from "./candle-feed";
 import { formatCandleTime } from "./candle-time";
-import { createChartView, type ChartType, type ChartView } from "./chart-view";
+import { createChartView, type ChartType, type ChartView, type Focus } from "./chart-view";
+import { IndicatorControls } from "./IndicatorControls";
+import { indicatorStore, useIndicatorSettings } from "./use-indicator-settings";
 import styles from "./StockChart.module.css";
 
 const INTERVAL_LABELS: Record<CandleInterval, string> = {
@@ -35,7 +37,9 @@ export function StockChart({ code }: { code: string }) {
   const [type, setType] = useState<ChartType>("candle");
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<LoadResult | null>(null);
-  const [focused, setFocused] = useState<Candle | null>(null);
+  const [focused, setFocused] = useState<Focus | null>(null);
+  const indicators = useIndicatorSettings();
+  const lowerPanes = Number(indicators.rsi.enabled) + Number(indicators.macd.enabled);
 
   // 현재 요청의 결과가 아니면 아직 불러오는 중으로 본다.
   const key = `${code}/${interval}/${attempt}`;
@@ -54,6 +58,10 @@ export function StockChart({ code }: { code: string }) {
   useEffect(() => {
     viewRef.current?.setType(type);
   }, [type]);
+
+  useEffect(() => {
+    viewRef.current?.setIndicators(indicators);
+  }, [indicators]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -101,9 +109,24 @@ export function StockChart({ code }: { code: string }) {
         </div>
       </div>
 
-      <div className={styles.legend}>{current?.status === "ready" && focused && <Legend candle={focused} interval={interval} />}</div>
+      <IndicatorControls settings={indicators} onChange={indicatorStore.set} />
 
-      <div className={styles.chartArea}>
+      <div className={styles.legend}>
+        {current?.status === "ready" && focused && <Legend candle={focused.candle} interval={interval} />}
+      </div>
+      {indicators.ma.enabled || indicators.bollinger.enabled || lowerPanes > 0 ? (
+        <dl className={styles.indicators} aria-label="지표 값">
+          {current?.status === "ready" &&
+            focused?.indicators.map(({ id, label, color, text }) => (
+              <div key={id}>
+                <dt style={{ color }}>{label}</dt>
+                <dd>{text}</dd>
+              </div>
+            ))}
+        </dl>
+      ) : null}
+
+      <div className={styles.chartArea} style={{ "--lower-panes": lowerPanes } as CSSProperties}>
         <div ref={containerRef} className={styles.chart} />
         {current?.status !== "ready" && (
           <div className={styles.overlay}>

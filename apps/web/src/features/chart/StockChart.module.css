@@ -15,7 +15,11 @@
 .down dd { color: var(--down); }
 .legend dl div:last-child dd { color: var(--text); }
 
-.chartArea { position: relative; height: clamp(320px, 60vh, 640px); }
+.indicators { display: flex; flex-wrap: wrap; gap: 2px 12px; min-height: 20px; margin: 0 0 8px; font-size: 12px; }
+.indicators div { display: flex; gap: 4px; }
+.indicators dd { margin: 0; }
+
+.chartArea { position: relative; height: calc(clamp(320px, 60vh, 640px) + var(--lower-panes, 0) * 130px); }
 .chart { height: 100%; }
 .overlay { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 16px; background: var(--panel); color: var(--muted); font-size: 14px; text-align: center; }
 .overlay p { margin: 0; }

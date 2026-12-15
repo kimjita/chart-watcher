@@ -5,13 +5,17 @@ import {
   CrosshairMode,
   HistogramSeries,
   LineSeries,
+  LineStyle,
   TickMarkType,
   createChart,
+  type ISeriesApi,
   type MouseEventParams,
   type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
 import { formatCandleTime, formatTick, fromChartTime, isIntraday, toChartTime, type TickUnit } from "./candle-time";
+import type { IndicatorSettings } from "./indicator-settings";
+import { computeIndicators, formatIndicator, type IndicatorLine, type IndicatorPane } from "./indicators";
 
 export type ChartType = "candle" | "line";
 
@@ -35,6 +39,17 @@ const volumeFormat = {
   formatter: (volume: number) => compactNumber.format(volume),
 } as const;
 
+/** 십자선 위치(없으면 마지막 봉)의 봉과 지표 값 */
+export interface Focus {
+  candle: Candle;
+  indicators: { id: string; label: string; color: string; text: string }[];
+}
+
+interface DrawnIndicator {
+  line: IndicatorLine;
+  series: ISeriesApi<"Line"> | ISeriesApi<"Histogram">;
+}
+
 const toTime = (candle: Candle) => toChartTime(candle.time) as UTCTimestamp;
 /** 시각은 항상 toTime으로 넘기므로 차트가 돌려주는 값도 숫자다. */
 const toEpoch = (time: Time) => fromChartTime(time as UTCTimestamp);
@@ -43,7 +58,7 @@ const toEpoch = (time: Time) => fromChartTime(time as UTCTimestamp);
  * lightweight-charts 인스턴스를 감싼다.
  * onFocus에는 십자선이 가리키는 봉을, 십자선이 없으면 마지막 봉을 전달한다.
  */
-export function createChartView(container: HTMLElement, onFocus: (candle: Candle | null) => void) {
+export function createChartView(container: HTMLElement, onFocus: (focus: Focus | null) => void) {
   const css = getComputedStyle(container);
   const color = (name: string) => css.getPropertyValue(name).trim();
   const up = color("--up");
@@ -110,12 +125,80 @@ export function createChartView(container: HTMLElement, onFocus: (candle: Candle
     color: candle.close >= candle.open ? up : down,
   });
 
-  let candlesByTime = new Map<number, Candle>();
-  let last: Candle | null = null;
+  let candles: Candle[] = [];
+  let indexByTime = new Map<number, number>();
+  let settings: IndicatorSettings | null = null;
+  let drawn: DrawnIndicator[] = [];
   let hoveredTime: number | null = null;
 
   function notifyFocus() {
-    onFocus((hoveredTime !== null && candlesByTime.get(hoveredTime)) || last);
+    const index = (hoveredTime !== null ? indexByTime.get(hoveredTime) : undefined) ?? candles.length - 1;
+    const candle = candles[index];
+    if (!candle) return onFocus(null);
+    const indicators = drawn.map(({ line: { id, label, color, pane, values } }) => {
+      const value = values[index] ?? null;
+      return { id, label, color, text: value === null ? "–" : formatIndicator(value, pane) };
+    });
+    onFocus({ candle, indicators });
+  }
+
+  function indicatorPoint(line: IndicatorLine, index: number) {
+    const time = toTime(candles[index]);
+    const value = line.values[index];
+    if (value === null) return { time };
+    return line.kind === "histogram" ? { time, value, color: value >= 0 ? up : down } : { time, value };
+  }
+
+  function addIndicatorSeries(line: IndicatorLine, paneIndex: number): DrawnIndicator["series"] {
+    const { pane, color: lineColor } = line;
+    const common = {
+      priceLineVisible: false,
+      // 가격 축에는 현재가만 남기고 지표 값은 범례로 보여 준다.
+      lastValueVisible: pane !== "price",
+      priceFormat:
+        pane === "price"
+          ? priceFormat
+          : ({ type: "custom", minMove: 0.1, formatter: (value: number) => formatIndicator(value, pane) } as const),
+    };
+    if (line.kind === "histogram") return chart.addSeries(HistogramSeries, { ...common, lastValueVisible: false }, paneIndex);
+
+    const series = chart.addSeries(
+      LineSeries,
+      { ...common, color: lineColor, lineWidth: 1, crosshairMarkerVisible: false },
+      paneIndex,
+    );
+    if (pane === "rsi") {
+      series.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
+      for (const price of [30, 70]) {
+        series.createPriceLine({ price, color: color("--muted"), lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
+      }
+    }
+    return series;
+  }
+
+  /** 지표 구성이 바뀌면 시리즈를 새로 만든다. 비게 된 하단 패널은 차트가 알아서 없앤다. */
+  function rebuildIndicators() {
+    drawn.forEach(({ series }) => chart.removeSeries(series));
+    drawn = [];
+    if (!settings) return;
+    const paneIndexes = new Map<IndicatorPane, number>([["price", 0]]);
+    for (const line of computeIndicators(candles, settings)) {
+      const paneIndex = paneIndexes.get(line.pane) ?? chart.panes().length;
+      paneIndexes.set(line.pane, paneIndex);
+      drawn.push({ line, series: addIndicatorSeries(line, paneIndex) });
+    }
+    chart.panes().forEach((pane, index) => pane.setStretchFactor(index === 0 ? 3 : 1));
+    drawIndicators();
+  }
+
+  function drawIndicators() {
+    for (const { line, series } of drawn) series.setData(candles.map((_, index) => indicatorPoint(line, index)));
+  }
+
+  function recompute() {
+    if (!settings) return;
+    const lines = computeIndicators(candles, settings);
+    drawn = drawn.map(({ series }, index) => ({ series, line: lines[index] }));
   }
 
   chart.subscribeCrosshairMove(({ time }: MouseEventParams) => {
@@ -134,13 +217,20 @@ export function createChartView(container: HTMLElement, onFocus: (candle: Candle
       candleSeries.applyOptions({ visible: type === "candle" });
       lineSeries.applyOptions({ visible: type === "line" });
     },
+    setIndicators(next: IndicatorSettings) {
+      settings = next;
+      rebuildIndicators();
+      notifyFocus();
+    },
     /** 봉 전체를 바꾼다. resetView가 false면 사용자가 보던 확대·이동 상태를 유지한다. */
-    setCandles(candles: Candle[], resetView: boolean) {
-      candlesByTime = new Map(candles.map((candle) => [candle.time, candle]));
-      last = candles.at(-1) ?? null;
+    setCandles(next: Candle[], resetView: boolean) {
+      candles = [...next];
+      indexByTime = new Map(candles.map((candle, index) => [candle.time, index]));
       candleSeries.setData(candles.map(candlePoint));
       lineSeries.setData(candles.map(linePoint));
       volumeSeries.setData(candles.map(volumePoint));
+      recompute();
+      drawIndicators();
       if (resetView) {
         chart.timeScale().resetTimeScale();
         chart.priceScale("right").applyOptions({ autoScale: true });
@@ -149,11 +239,14 @@ export function createChartView(container: HTMLElement, onFocus: (candle: Candle
     },
     /** 마지막 봉을 갱신하거나 새 봉을 추가한다. */
     updateCandle(candle: Candle) {
-      candlesByTime.set(candle.time, candle);
-      last = candle;
+      const index = indexByTime.get(candle.time) ?? candles.length;
+      candles[index] = candle;
+      indexByTime.set(candle.time, index);
       candleSeries.update(candlePoint(candle));
       lineSeries.update(linePoint(candle));
       volumeSeries.update(volumePoint(candle));
+      recompute();
+      for (const { line, series } of drawn) series.update(indicatorPoint(line, index));
       notifyFocus();
     },
     destroy: () => chart.remove(),
