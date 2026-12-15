@@ -1,0 +1,13 @@
+{
+  "name": "stock-monitor",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "concurrently -k -n server,web \"npm run dev -w @stock/server\" \"npm run dev -w web\"",
+    "build": "npm run build -w web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint -w web",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "devDependencies": { "concurrently": "^9" }
+}

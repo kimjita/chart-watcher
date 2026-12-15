@@ -1,0 +1,37 @@
+.panel { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.header { display: flex; align-items: center; justify-content: space-between; padding: 12px; }
+.header h2 { margin: 0; font-size: 15px; }
+.group { border-top: 1px solid var(--border); padding-bottom: 4px; }
+.groupHeader { display: flex; align-items: center; gap: 2px; padding: 8px 8px 4px 12px; }
+.groupHeader h3 { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.textButton { flex-shrink: 0; padding: 4px 6px; border: 0; border-radius: 4px; background: none; color: var(--muted); font-size: 12px; cursor: pointer; }
+.textButton:hover { color: var(--text); background: var(--border); }
+.addStock { padding: 4px 12px 8px; font-size: 13px; }
+.form { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 12px 8px; font-size: 13px; }
+.form input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); }
+.button { padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: none; cursor: pointer; }
+.formError { flex-basis: 100%; margin: 0; color: var(--accent); font-size: 12px; }
+.notice { margin: 0; padding: 0 12px 10px; color: var(--accent); font-size: 12px; }
+.empty { margin: 0; padding: 8px 12px 12px; color: var(--muted); font-size: 13px; }
+.list { margin: 0; padding: 0; list-style: none; }
+.row { display: flex; align-items: center; }
+.row:hover { background: rgb(255 255 255 / 3%); }
+.row[data-selected="true"] { background: var(--border); box-shadow: inset 2px 0 var(--accent); }
+.select {
+  display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) 64px 76px; align-items: center; gap: 8px;
+  min-width: 0; padding: 8px 0 8px 12px; border: 0; background: none; text-align: left; cursor: pointer;
+}
+.stock, .quote { display: grid; min-width: 0; font-size: 13px; }
+.name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code { color: var(--muted); font-size: 12px; }
+.quote { text-align: right; }
+.rate { font-size: 12px; }
+.rate[data-direction="up"] { color: var(--up); }
+.rate[data-direction="down"] { color: var(--down); }
+.rate[data-direction="flat"] { color: var(--muted); }
+.sparkline { display: block; width: 64px; height: 28px; color: var(--muted); line-height: 28px; text-align: center; }
+.sparkline path { fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sparkline[data-direction="up"] path { stroke: var(--up); }
+.sparkline[data-direction="down"] path { stroke: var(--down); }
+.remove { flex-shrink: 0; width: 28px; height: 28px; margin: 0 4px; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
+.remove:hover { color: var(--text); background: var(--border); }

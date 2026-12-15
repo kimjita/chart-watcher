@@ -1,0 +1,29 @@
+.panel { min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+
+.toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.group { display: flex; gap: 2px; }
+.group button { padding: 5px 10px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 13px; cursor: pointer; }
+.group button:hover { color: var(--text); }
+.group button[aria-pressed="true"] { background: var(--border); color: var(--text); }
+
+/* 값이 나타나거나 줄바꿈되어도 차트가 밀리지 않도록 높이를 확보한다. */
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; min-height: 22px; margin: 8px 0; color: var(--muted); font-size: 13px; }
+.legend dl { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; }
+.legend dl div { display: flex; gap: 4px; }
+.legend dd { margin: 0; }
+.up dd { color: var(--up); }
+.down dd { color: var(--down); }
+.legend dl div:last-child dd { color: var(--text); }
+
+.chartArea { position: relative; height: clamp(320px, 60vh, 640px); }
+.chart { height: 100%; }
+.overlay { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 16px; background: var(--panel); color: var(--muted); font-size: 14px; text-align: center; }
+.overlay p { margin: 0; }
+.overlay button { padding: 6px 14px; border: 1px solid var(--border); border-radius: 6px; background: none; color: var(--text); cursor: pointer; }
+
+@media (max-width: 800px) {
+  .legend { min-height: 42px; }
+}
+@media (max-width: 480px) {
+  .legend { min-height: 62px; }
+}

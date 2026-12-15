@@ -1,0 +1,37 @@
+.panel { min-width: 0; padding: 16px 20px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.status { display: flex; flex-wrap: wrap; gap: 8px; min-height: 22px; margin: 0 0 12px; color: var(--muted); font-size: 12px; }
+.badge, .mockBadge { padding: 2px 8px; border: 1px solid var(--border); border-radius: 4px; }
+.badge[data-open="true"] { color: var(--text); border-color: var(--text); }
+.mockBadge { color: var(--accent); border-color: var(--accent); }
+.heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.heading > :first-child { min-width: 0; }
+.name { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
+.meta { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+.priceRow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 12px 0 16px; }
+.price { font-size: 32px; line-height: 1.2; }
+.unit { margin-left: 2px; font-size: 16px; font-weight: 400; }
+.change { font-size: 16px; }
+.change[data-direction="up"] { color: var(--up); }
+.change[data-direction="down"] { color: var(--down); }
+.change[data-direction="flat"] { color: var(--muted); }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px 20px; margin: 0; padding-top: 12px; border-top: 1px solid var(--border); }
+.stats dt { color: var(--muted); font-size: 12px; }
+.stats dd { margin: 2px 0 0; }
+.message { min-height: 200px; margin: 0; color: var(--muted); }
+.message p { margin: 0 0 12px; }
+.notice { margin: 12px 0 0; color: var(--accent); font-size: 12px; }
+.button, .watchButton { padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; background: none; cursor: pointer; }
+.button { color: var(--text); }
+.button:hover, .watchButton:hover { border-color: var(--muted); }
+.watch { position: relative; flex-shrink: 0; }
+.watchButton { display: flex; gap: 6px; font-size: 13px; }
+.watchButton[data-watched="true"] { color: var(--accent); }
+.watchMenu {
+  position: absolute; z-index: 10; top: calc(100% + 4px); right: 0; width: max-content; min-width: 100%; max-width: 260px;
+  max-height: 280px; margin: 0; padding: 6px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--panel); box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+}
+.watchMenu label { display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-size: 13px; cursor: pointer; }
+.watchMenu span { overflow-wrap: anywhere; }
+.watchMenu input { accent-color: var(--accent); }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
