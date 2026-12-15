@@ -1,5 +1,5 @@
 import type { Candle, CandleInterval, Quote, Stock, StockDetail } from "@stock/shared";
-import { alignPrice, isWeekday, kstMidnight, kstParts, priceLimit, previousWeekdayMidnight, tickSize } from "./market.js";
+import { alignPrice, isTradingDay, kstMidnight, kstParts, marketStatus, priceLimit, previousTradingDayMidnight, tickSize } from "./market.js";
 import { SHARES_OUTSTANDING } from "./stocks.js";
 
 export interface MarketDataProvider {
@@ -54,7 +54,7 @@ function dailyClose(stock: Stock, dayMidnight: number): number {
     close = alignPrice(base, base);
   }
   for (; day <= dayMidnight; day += 86400) {
-    if (!isWeekday(day + 12 * 3600)) continue;
+    if (!isTradingDay(day + 12 * 3600)) continue;
     const cacheKey = `${stock.code}:${day}`;
     const prior = dailyCloseCache.get(cacheKey);
     if (prior !== undefined) { close = prior; continue; }
@@ -68,7 +68,7 @@ function dailyClose(stock: Stock, dayMidnight: number): number {
 
 function previousClose(stock: Stock, dayMidnight: number): number {
   let prior = dayMidnight - 86400;
-  while (!isWeekday(prior + 12 * 3600)) prior -= 86400;
+  while (!isTradingDay(prior + 12 * 3600)) prior -= 86400;
   return dailyClose(stock, prior);
 }
 
@@ -108,10 +108,10 @@ function summarize(bars: Candle[], time = bars[0]?.time ?? 0): Candle {
 }
 
 function tradingDayMidnight(now: number): number {
-  const { year, month, day, hour, minute, weekday } = kstParts(now);
+  const { year, month, day, hour, minute } = kstParts(now);
   const today = kstMidnight(year, month, day);
-  const active = weekday !== 0 && weekday !== 6 && hour * 60 + minute >= 9 * 60;
-  return active ? today : previousWeekdayMidnight(today + 12 * 3600);
+  const active = isTradingDay(now) && hour * 60 + minute >= 9 * 60;
+  return active ? today : previousTradingDayMidnight(today + 12 * 3600);
 }
 
 function historicalDailyCandle(stock: Stock, midnight: number): Candle {
@@ -135,7 +135,7 @@ function historicalDailyCandle(stock: Stock, midnight: number): Candle {
 function dailyHistory(stock: Stock, throughMidnight: number, todayBar: Candle, count: number): Candle[] {
   const days: number[] = [];
   for (let midnight = throughMidnight; days.length < count; midnight -= 86400) {
-    if (isWeekday(midnight + 12 * 3600)) days.push(midnight);
+    if (isTradingDay(midnight + 12 * 3600)) days.push(midnight);
   }
   days.reverse();
   const candles = days.map((midnight) => historicalDailyCandle(stock, midnight));
@@ -160,10 +160,10 @@ export class MockMarketDataProvider implements MarketDataProvider {
 
   private snapshot(stock: Stock, now: number) {
     const day = tradingDayMidnight(now);
-    const { hour, minute, weekday } = kstParts(now);
-    const count = weekday !== 0 && weekday !== 6 && hour * 60 + minute >= 9 * 60 && hour * 60 + minute < 15 * 60 + 30
+    const { hour, minute } = kstParts(now);
+    const count = marketStatus(now) === "OPEN"
       ? Math.min(390, Math.max(1, hour * 60 + minute - 9 * 60 + 1)) : 390;
-    // previousClose가 이미 직전 평일 세션을 찾으므로 현재 세션 날짜를 그대로 전달한다.
+    // previousClose가 이미 직전 거래일을 찾으므로 현재 세션 날짜를 그대로 전달한다.
     const prevClose = previousClose(stock, day);
     const minutes = minuteCandles(stock, day, prevClose, count, now);
     const today = summarize(minutes, day);

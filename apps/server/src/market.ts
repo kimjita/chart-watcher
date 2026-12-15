@@ -1,4 +1,5 @@
 import type { MarketStatus } from "@stock/shared";
+import { isHoliday } from "./holidays.js";
 
 const KST_OFFSET_SECONDS = 9 * 60 * 60;
 const DAY_SECONDS = 24 * 60 * 60;
@@ -17,25 +18,26 @@ export function kstMidnight(year: number, month: number, day: number): number {
 }
 
 export function marketStatus(epochSeconds = Date.now() / 1000): MarketStatus {
-  const { weekday, hour, minute } = kstParts(epochSeconds);
-  if (weekday === 0 || weekday === 6) return "CLOSED";
+  const { hour, minute } = kstParts(epochSeconds);
+  if (!isTradingDay(epochSeconds)) return "CLOSED";
   const minuteOfDay = hour * 60 + minute;
   if (minuteOfDay < 9 * 60) return "PRE";
   if (minuteOfDay < 15 * 60 + 30) return "OPEN";
   return "CLOSED";
 }
 
-export function isWeekday(epochSeconds: number): boolean {
-  const weekday = kstParts(epochSeconds).weekday;
-  return weekday !== 0 && weekday !== 6;
+/** 주말과 휴장일이 아닌 날인지 여부 */
+export function isTradingDay(epochSeconds: number): boolean {
+  const { year, month, day, weekday } = kstParts(epochSeconds);
+  return weekday !== 0 && weekday !== 6 && !isHoliday(year, month, day);
 }
 
-export function previousWeekdayMidnight(epochSeconds: number): number {
+export function previousTradingDayMidnight(epochSeconds: number): number {
   let midnight = kstMidnight(...(() => {
     const { year, month, day } = kstParts(epochSeconds);
     return [year, month, day] as [number, number, number];
   })());
-  do midnight -= DAY_SECONDS; while (!isWeekday(midnight + 12 * 60 * 60));
+  do midnight -= DAY_SECONDS; while (!isTradingDay(midnight + 12 * 60 * 60));
   return midnight;
 }
 

@@ -1,7 +1,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import { CANDLE_INTERVALS, type ApiError, type ClientMessage, type Health, type ServerMessage } from "@stock/shared";
-import { marketStatus } from "./market.js";
+import { hasHolidayData } from "./holidays.js";
+import { kstParts, marketStatus } from "./market.js";
 import { MockMarketDataProvider } from "./provider.js";
 import { searchStocks, STOCKS, STOCK_BY_CODE } from "./stocks.js";
 
@@ -151,5 +152,7 @@ export function createMarketServer(port = Number(process.env.PORT ?? 4000)) {
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   const app = createMarketServer();
+  const { year } = kstParts(Date.now() / 1000);
+  if (!hasHolidayData(year)) console.warn(`${year}년 휴장일 정보가 없어 공휴일을 거래일로 계산합니다. holidays.ts를 갱신하세요.`);
   void app.listen().then(() => console.log(`시세 서버 실행 중: http://localhost:${process.env.PORT ?? 4000}`));
 }
