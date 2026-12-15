@@ -65,8 +65,10 @@ export type MarketStatus = "PRE" | "OPEN" | "CLOSED";
  */
 export interface Health {
   ok: true;
-  /** 화면에 가상 데이터 여부를 표시하는 데 사용한다. */
-  source: "mock" | "kis";
+  /** mock: 가상 실시간 시세, public: 공공데이터포털의 일별 종가 */
+  source: "mock" | "public";
+  /** 현재 시세 제공처에서 볼 수 있는 봉 주기 */
+  intervals: CandleInterval[];
   marketStatus: MarketStatus;
 }
 

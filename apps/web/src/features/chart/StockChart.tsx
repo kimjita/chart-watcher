@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { CANDLE_INTERVALS, type Candle, type CandleInterval } from "@stock/shared";
+import { useHealth } from "@/features/stocks/use-health";
 import { startCandleFeed } from "./candle-feed";
 import { formatCandleTime } from "./candle-time";
 import { createChartView, type ChartType, type ChartView, type Focus } from "./chart-view";
@@ -17,6 +18,8 @@ const INTERVAL_LABELS: Record<CandleInterval, string> = {
   "1w": "주",
   "1M": "월",
 };
+/** 서버가 제공하는 주기를 알기 전에는 어느 제공처에나 있는 주기만 보여 준다. */
+const COMMON_INTERVALS: CandleInterval[] = ["1d", "1w", "1M"];
 const CHART_TYPES: { value: ChartType; label: string }[] = [
   { value: "candle", label: "캔들" },
   { value: "line", label: "라인" },
@@ -38,6 +41,7 @@ export function StockChart({ code }: { code: string }) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<LoadResult | null>(null);
   const [focused, setFocused] = useState<Focus | null>(null);
+  const available = useHealth().data?.intervals ?? COMMON_INTERVALS;
   const indicators = useIndicatorSettings();
   const lowerPanes = Number(indicators.rsi.enabled) + Number(indicators.macd.enabled);
 
@@ -94,7 +98,7 @@ export function StockChart({ code }: { code: string }) {
     <section className={styles.panel} aria-label="시세 차트">
       <div className={styles.toolbar}>
         <div className={styles.group} role="group" aria-label="봉 주기">
-          {CANDLE_INTERVALS.map((value) => (
+          {CANDLE_INTERVALS.filter((value) => available.includes(value)).map((value) => (
             <button key={value} type="button" aria-pressed={value === interval} onClick={() => setCandleInterval(value)}>
               {INTERVAL_LABELS[value]}
             </button>

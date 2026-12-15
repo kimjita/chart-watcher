@@ -23,8 +23,6 @@ export const SHARES_OUTSTANDING: Record<string, number> = Object.fromEntries(
   STOCK_DATA.map(([code, , , shares]) => [code, shares]),
 );
 
-export const STOCK_BY_CODE = new Map(STOCKS.map((stock) => [stock.code, stock]));
-
 const INITIALS = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
 export function koreanInitials(value: string): string {
   return Array.from(value, (char) => {
@@ -33,10 +31,19 @@ export function koreanInitials(value: string): string {
   }).join("");
 }
 
-export function searchStocks(query: string, limit = 20): Stock[] {
+/** 이름·코드·초성이 검색어로 시작하는 종목을 먼저 보여 주고, 나머지는 stocks의 순서를 따른다. */
+export function searchIn(stocks: readonly Stock[], query: string, limit = 20): Stock[] {
   const normalized = query.trim().toLocaleLowerCase("ko-KR");
   if (!normalized) return [];
-  return STOCKS.filter(({ code, name }) =>
-    code.includes(normalized) || name.toLocaleLowerCase("ko-KR").includes(normalized) || koreanInitials(name).includes(normalized),
-  ).slice(0, limit);
+  const starts: Stock[] = [];
+  const contains: Stock[] = [];
+  for (const stock of stocks) {
+    const name = stock.name.toLocaleLowerCase("ko-KR");
+    const keys = [stock.code.toLowerCase(), name, koreanInitials(name)];
+    if (keys.some((key) => key.startsWith(normalized))) starts.push(stock);
+    else if (keys.some((key) => key.includes(normalized))) contains.push(stock);
+  }
+  return [...starts, ...contains].slice(0, limit);
 }
+
+export const searchStocks = (query: string, limit = 20): Stock[] => searchIn(STOCKS, query, limit);

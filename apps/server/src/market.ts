@@ -56,8 +56,9 @@ export function alignPrice(price: number, reference: number): number {
   return Math.max(tick, Math.round(price / tick) * tick);
 }
 
-export function priceLimit(price: number, ratio: number): number {
-  const raw = price * (1 + ratio);
+/** 기준가에서 percent(±30)만큼 움직인 한도. 한도를 넘지 않도록 기준가 쪽 호가로 맞춘다. */
+export function priceLimit(price: number, percent: number): number {
+  const raw = (price * (100 + percent)) / 100;
   const tick = tickSize(raw);
-  return Math.floor(raw / tick) * tick;
+  return (percent > 0 ? Math.floor(raw / tick) : Math.ceil(raw / tick)) * tick;
 }

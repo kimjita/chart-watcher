@@ -1,30 +1,31 @@
 "use client";
 
-import type { MarketStatus } from "@stock/shared";
+import type { Health, MarketStatus } from "@stock/shared";
 import { useEffect, useState } from "react";
-import { getHealth, getStockDetail } from "@/lib/api";
+import { getStockDetail } from "@/lib/api";
 import { subscribeQuotes } from "@/lib/quote-stream";
-import { formatChange, formatMarketCap, formatNumber, formatRate, formatTime, getDirection } from "./format";
+import { formatChange, formatDate, formatMarketCap, formatNumber, formatRate, formatTime, getDirection } from "./format";
 import { addLiveQuote, withLiveQuote, type LiveQuote } from "./quotes";
 import styles from "./StockDetailPanel.module.css";
 import { REFRESH_MS } from "./use-quotes";
+import { useHealth } from "./use-health";
 import { useResource } from "./use-resource";
 import { WatchButton } from "./WatchButton";
 
 const MARKET_STATUS: Record<MarketStatus, string> = { PRE: "개장 전", OPEN: "장 중", CLOSED: "장 마감" };
 
 export function StockDetailPanel({ code }: { code: string }) {
+  const health = useHealth();
   return (
     <section aria-label="종목 상세" className={styles.panel}>
-      <ServerStatus />
+      <ServerStatus health={health.data} error={health.error} />
       {/* key로 종목마다 상태를 새로 만들어 이전 종목의 값이 남지 않게 한다. */}
-      <StockDetailContent key={code} code={code} />
+      <StockDetailContent key={code} code={code} source={health.data?.source} />
     </section>
   );
 }
 
-function ServerStatus() {
-  const { data, error } = useResource("health", getHealth, REFRESH_MS);
+function ServerStatus({ health: data, error }: { health?: Health; error?: string }) {
   if (error) return <p className={styles.status}>장 상태를 확인할 수 없습니다.</p>;
   if (!data) return <p className={styles.status}>장 상태 확인 중…</p>;
   return (
@@ -33,11 +34,12 @@ function ServerStatus() {
         {MARKET_STATUS[data.marketStatus]}
       </span>
       {data.source === "mock" && <span className={styles.mockBadge}>가상 데이터 · 실제 시세가 아닙니다</span>}
+      {data.source === "public" && <span className={styles.badge}>일별 종가 · 실시간 아님 · 출처: 금융위원회</span>}
     </p>
   );
 }
 
-function StockDetailContent({ code }: { code: string }) {
+function StockDetailContent({ code, source }: { code: string; source?: Health["source"] }) {
   const { data, error, loading, retry } = useResource(code, (signal) => getStockDetail(code, signal), REFRESH_MS);
   const [live, setLive] = useState<LiveQuote | null>(null);
 
@@ -94,7 +96,7 @@ function StockDetailContent({ code }: { code: string }) {
         <span className={styles.change} data-direction={getDirection(quote.change)}>
           {formatChange(quote.change)} ({formatRate(quote.changeRate)})
         </span>
-        <span className={styles.meta}>{formatTime(quote.time)} 기준</span>
+        <span className={styles.meta}>{source === "public" ? `${formatDate(quote.time)} 종가` : formatTime(quote.time)} 기준</span>
       </p>
       <dl className={styles.stats}>
         {stats.map(([label, value]) => (

@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import type { Stock } from "@stock/shared";
 import { formatNumber, formatRate, formatTime } from "@/features/stocks/format";
+import { useHealth } from "@/features/stocks/use-health";
 import { useResource } from "@/features/stocks/use-resource";
 import { getStockDetail } from "@/lib/api";
 import {
@@ -43,6 +44,7 @@ interface AlertPanelProps {
 
 export function AlertPanel({ selectedCode, onSelect }: AlertPanelProps) {
   const snapshot = useAlerts();
+  const isDaily = useHealth().data?.source === "public";
   const alerts = snapshot?.alerts ?? [];
   const [toasts, setToasts] = useState<PriceAlert[]>([]);
   const dismiss = (id: string) => setToasts((current) => current.filter((toast) => toast.id !== id));
@@ -60,6 +62,7 @@ export function AlertPanel({ selectedCode, onSelect }: AlertPanelProps) {
     <section className={styles.panel} aria-label="가격 알림">
       <h2>가격 알림</h2>
       <NotificationStatusRow />
+      {isDaily && <p className={styles.hint}>일별 종가로 확인하므로 하루 한 번, 다음 영업일 오후에 판단합니다.</p>}
       <NewAlert key={selectedCode} code={selectedCode} alerts={alerts} />
       {snapshot && alerts.length === 0 && <p className={styles.hint}>등록한 알림이 없습니다.</p>}
       <ul className={styles.list}>

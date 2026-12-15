@@ -48,7 +48,7 @@ describe("장 상태 및 봉 집계", () => {
     expect(minute.every((candle) => candle.low <= candle.open && candle.low <= candle.close && candle.high >= candle.open && candle.high >= candle.close)).toBe(true);
     expect(detail.quote.price).toBeGreaterThanOrEqual(detail.lowerLimit);
     expect(detail.quote.price).toBeLessThanOrEqual(detail.upperLimit);
-    expect(detail.lowerLimit).toBe(priceLimit(detail.prevClose, -0.3));
+    expect(detail.lowerLimit).toBe(priceLimit(detail.prevClose, -30));
   });
 
   it("종목별 가상 시세는 재현 가능하고 주말에도 최근 거래일을 사용한다", () => {

@@ -1,14 +1,23 @@
-import type { Candle, CandleInterval, Quote, Stock, StockDetail } from "@stock/shared";
+import { CANDLE_INTERVALS, type Candle, type CandleInterval, type Health, type Quote, type Stock, type StockDetail } from "@stock/shared";
+import { aggregateBy, aggregateDaily, summarize } from "./candles.js";
 import { alignPrice, isTradingDay, kstMidnight, kstParts, marketStatus, priceLimit, previousTradingDayMidnight, tickSize } from "./market.js";
 import { SHARES_OUTSTANDING } from "./stocks.js";
 
+type MaybePromise<T> = T | Promise<T>;
+
 export interface MarketDataProvider {
-  readonly source: "mock" | "kis";
-  search(query: string): Stock[];
-  detail(code: string, now?: number): StockDetail | undefined;
-  quotes(codes: string[], now?: number): Quote[];
-  candles(code: string, interval: CandleInterval, limit: number, now?: number): Candle[] | undefined;
+  readonly source: Health["source"];
+  /** false면 WebSocket으로 시세를 밀어 주지 않는다. */
+  readonly realtime: boolean;
+  readonly intervals: readonly CandleInterval[];
+  search(query: string): MaybePromise<Stock[]>;
+  detail(code: string): MaybePromise<StockDetail | undefined>;
+  quotes(codes: string[]): MaybePromise<Quote[]>;
+  candles(code: string, interval: CandleInterval, limit: number): MaybePromise<Candle[] | undefined>;
 }
+
+/** 외부 시세 제공처의 문제. message는 화면에 그대로 보여 줄 수 있어야 한다. */
+export class UpstreamError extends Error {}
 
 function hash(text: string): number {
   let value = 2166136261;
@@ -97,16 +106,6 @@ function minuteCandles(stock: Stock, dayMidnight: number, prevClose: number, cou
   return bars;
 }
 
-function summarize(bars: Candle[], time = bars[0]?.time ?? 0): Candle {
-  const first = bars[0];
-  const last = bars[bars.length - 1];
-  return {
-    time, open: first?.open ?? 0, high: Math.max(...bars.map((bar) => bar.high)),
-    low: Math.min(...bars.map((bar) => bar.low)), close: last?.close ?? 0,
-    volume: bars.reduce((sum, bar) => sum + bar.volume, 0),
-  };
-}
-
 function tradingDayMidnight(now: number): number {
   const { year, month, day, hour, minute } = kstParts(now);
   const today = kstMidnight(year, month, day);
@@ -143,18 +142,10 @@ function dailyHistory(stock: Stock, throughMidnight: number, todayBar: Candle, c
   return candles;
 }
 
-function aggregateBy(candles: Candle[], keyFn: (time: number) => number): Candle[] {
-  const groups = new Map<number, Candle[]>();
-  for (const candle of candles) {
-    const key = keyFn(candle.time);
-    const group = groups.get(key) ?? [];
-    group.push(candle); groups.set(key, group);
-  }
-  return [...groups].map(([time, bars]) => summarize(bars, time));
-}
-
 export class MockMarketDataProvider implements MarketDataProvider {
   readonly source = "mock" as const;
+  readonly realtime = true;
+  readonly intervals = CANDLE_INTERVALS;
   constructor(private readonly stocks: Stock[], private readonly lookup: (query: string) => Stock[]) {}
   search(query: string): Stock[] { return this.lookup(query); }
 
@@ -172,8 +163,8 @@ export class MockMarketDataProvider implements MarketDataProvider {
       changeRate: Number((((today.close - prevClose) / prevClose) * 100).toFixed(2)),
       volume: today.volume, time: minutes[minutes.length - 1].time,
     };
-    const lowerLimit = priceLimit(prevClose, -0.3);
-    const upperLimit = priceLimit(prevClose, 0.3);
+    const lowerLimit = priceLimit(prevClose, -30);
+    const upperLimit = priceLimit(prevClose, 30);
     // 생성 가격을 거래 한도 안으로 보정한다.
     quote.price = Math.max(lowerLimit, Math.min(upperLimit, quote.price));
     quote.change = quote.price - prevClose;
@@ -211,17 +202,7 @@ export class MockMarketDataProvider implements MarketDataProvider {
       result = aggregateBy(data.minutes, (time) => time - ((time - data.day - 9 * 3600) % (size * 60)));
     } else {
       const historyCount = interval === "1d" ? limit : interval === "1w" ? limit * 5 + 7 : limit * 23 + 31;
-      const daily = dailyHistory(stock, data.day, data.today, historyCount);
-      if (interval === "1d") result = daily;
-      else if (interval === "1w") result = aggregateBy(daily, (time) => {
-        const d = new Date((time + 9 * 3600) * 1000);
-        const offset = (d.getUTCDay() + 6) % 7;
-        return kstMidnight(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate() - offset);
-      });
-      else result = aggregateBy(daily, (time) => {
-        const d = new Date((time + 9 * 3600) * 1000);
-        return kstMidnight(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
-      });
+      result = aggregateDaily(dailyHistory(stock, data.day, data.today, historyCount), interval);
     }
     return result.slice(-limit);
   }

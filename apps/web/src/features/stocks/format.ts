@@ -42,4 +42,7 @@ export function formatMarketCap(won: number): string {
   return [jo > 0 && `${number.format(jo)}조`, eok > 0 && `${number.format(eok)}억`].filter(Boolean).join(" ") + " 원";
 }
 
+const date = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric" });
+
+export const formatDate = (epochSeconds: number) => date.format(epochSeconds * 1000);
 export const formatTime = (epochSeconds: number) => dateTime.format(epochSeconds * 1000);
