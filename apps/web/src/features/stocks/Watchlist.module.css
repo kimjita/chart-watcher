@@ -16,7 +16,8 @@
 .list { margin: 0; padding: 0; list-style: none; }
 .row { display: flex; align-items: center; }
 .row:hover { background: rgb(255 255 255 / 3%); }
-.row[data-selected="true"] { background: var(--border); box-shadow: inset 2px 0 var(--accent); }
+/* 등락률 글자의 명도 대비가 4.5:1을 넘도록 배경을 옅게 둔다. */
+.row[data-selected="true"] { background: rgb(255 255 255 / 4%); box-shadow: inset 2px 0 var(--accent); }
 .select {
   display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) 64px 76px; align-items: center; gap: 8px;
   min-width: 0; padding: 8px 0 8px 12px; border: 0; background: none; text-align: left; cursor: pointer;

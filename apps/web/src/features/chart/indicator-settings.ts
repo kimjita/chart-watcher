@@ -9,7 +9,7 @@ export type IndicatorKey = keyof IndicatorSettings;
 
 export const STORAGE_KEY = "stock-monitor:indicators";
 export const MAX_MA_LINES = 4;
-/** 봉을 300개까지만 조회하므로 선이 충분히 보이는 기간까지만 허용한다. */
+/** 봉을 1000개까지만 조회하므로 선이 충분히 보이는 기간까지만 허용한다. */
 export const MAX_PERIOD = 200;
 
 export const DEFAULT_SETTINGS: IndicatorSettings = {

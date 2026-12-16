@@ -76,7 +76,7 @@ describe("parseGroups", () => {
 
   it("손상된 항목만 버린다", () => {
     const raw = JSON.stringify([
-      { id: "g1", name: "반도체", stocks: [samsung, { code: 5930 }, null] },
+      { id: "g1", name: "반도체", stocks: [samsung, { code: 5930 }, { ...samsung, code: "5930" }, null] },
       { id: "g1", name: "중복 id", stocks: [] },
       { name: "id 없음", stocks: [] },
       groups[1],
@@ -116,6 +116,15 @@ describe("createWatchlistStore", () => {
     storage.setItem(STORAGE_KEY, JSON.stringify(groups));
     store.reload();
     expect(store.getSnapshot().groups).toEqual(groups);
+  });
+
+  it("다른 탭이 방금 바꾼 내용을 덮어쓰지 않는다", () => {
+    const storage = fakeStorage(JSON.stringify(groups));
+    const [first, second] = [createWatchlistStore(() => storage), createWatchlistStore(() => storage)];
+    first.getSnapshot();
+    second.update((current) => removeGroup(current, "g2"));
+    first.update((current) => removeStock(current, "g1", samsung.code));
+    expect(first.getSnapshot().groups).toEqual([{ ...groups[0], stocks: [] }]);
   });
 
   it("저장소를 쓸 수 없어도 화면 상태는 유지하고 알린다", () => {

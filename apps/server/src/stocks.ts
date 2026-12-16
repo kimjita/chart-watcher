@@ -24,6 +24,13 @@ export const SHARES_OUTSTANDING: Record<string, number> = Object.fromEntries(
 );
 
 const INITIALS = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+const NORMALIZED_INITIALS = INITIALS.normalize("NFKC");
+const INITIAL_INDEX = new Map(Array.from(NORMALIZED_INITIALS, (char, index) => [char, index]));
+
+function normalizeSearchText(value: string): string {
+  return value.normalize("NFKC").toLocaleLowerCase("ko-KR").replace(/\s+/gu, "");
+}
+
 export function koreanInitials(value: string): string {
   return Array.from(value, (char) => {
     const code = char.charCodeAt(0) - 0xac00;
@@ -31,19 +38,49 @@ export function koreanInitials(value: string): string {
   }).join("");
 }
 
-/** 이름·코드·초성이 검색어로 시작하는 종목을 먼저 보여 주고, 나머지는 stocks의 순서를 따른다. */
+function matchesName(name: string, query: string): { starts: boolean; contains: boolean } {
+  const chars = Array.from(name);
+  const queryChars = Array.from(query);
+  let contains = false;
+  for (let start = 0; start <= chars.length - queryChars.length; start += 1) {
+    let matches = true;
+    for (let offset = 0; offset < queryChars.length; offset += 1) {
+      const wanted = queryChars[offset];
+      const initial = INITIAL_INDEX.get(wanted);
+      const actual = chars[start + offset];
+      if (initial !== undefined) {
+        const code = actual.charCodeAt(0) - 0xac00;
+        if (code < 0 || code >= 11172 || Math.floor(code / 588) !== initial) { matches = false; break; }
+      } else if (actual !== wanted) { matches = false; break; }
+    }
+    if (matches) {
+      if (start === 0) return { starts: true, contains: true };
+      contains = true;
+    }
+  }
+  return { starts: false, contains };
+}
+
+/** 정확 일치, 전체 초성, 시작 일치, 포함 순으로 찾고 각 묶음은 입력 순서를 유지한다. */
 export function searchIn(stocks: readonly Stock[], query: string, limit = 20): Stock[] {
-  const normalized = query.trim().toLocaleLowerCase("ko-KR");
+  const normalized = normalizeSearchText(query);
   if (!normalized) return [];
+  const exact: Stock[] = [];
+  const exactInitials: Stock[] = [];
   const starts: Stock[] = [];
   const contains: Stock[] = [];
+  const initialsQuery = Array.from(normalized).every((char) => INITIAL_INDEX.has(char));
   for (const stock of stocks) {
-    const name = stock.name.toLocaleLowerCase("ko-KR");
-    const keys = [stock.code.toLowerCase(), name, koreanInitials(name)];
-    if (keys.some((key) => key.startsWith(normalized))) starts.push(stock);
-    else if (keys.some((key) => key.includes(normalized))) contains.push(stock);
+    const code = normalizeSearchText(stock.code);
+    const name = normalizeSearchText(stock.name);
+    const initials = normalizeSearchText(koreanInitials(stock.name));
+    if (code === normalized || name === normalized) { exact.push(stock); continue; }
+    if (initialsQuery && initials === normalized) { exactInitials.push(stock); continue; }
+    const nameMatch = matchesName(name, normalized);
+    if (code.startsWith(normalized) || name.startsWith(normalized) || initials.startsWith(normalized) || nameMatch.starts) starts.push(stock);
+    else if (code.includes(normalized) || name.includes(normalized) || initials.includes(normalized) || nameMatch.contains) contains.push(stock);
   }
-  return [...starts, ...contains].slice(0, limit);
+  return [...exact, ...exactInitials, ...starts, ...contains].slice(0, limit);
 }
 
 export const searchStocks = (query: string, limit = 20): Stock[] => searchIn(STOCKS, query, limit);

@@ -31,6 +31,9 @@ describe("REST 계약", () => {
     const bad = await fetch(`${baseUrl}/api/candles/005930?interval=2d`);
     expect(bad.status).toBe(400);
     expect(await bad.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
+    const tooMany = await fetch(`${baseUrl}/api/quotes?codes=${Array(101).fill("005930").join(",")}`);
+    expect(tooMany.status).toBe(400);
+    expect(await tooMany.json()).toMatchObject({ error: { message: expect.stringContaining("최대 100개") } });
     const missing = await fetch(`${baseUrl}/api/stocks/999999`);
     expect(missing.status).toBe(404);
     expect(await missing.json()).toMatchObject({ error: { code: "NOT_FOUND" } });
@@ -55,6 +58,19 @@ describe("WebSocket 계약", () => {
     });
     expect(message.type).toBe("quote");
     expect(message.quote.code).toBe("000660");
+    socket.send(JSON.stringify({ type: "subscribe", codes: Array(1000).fill("005930") }));
+    const largeSubscription = await new Promise<any>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("대량 구독 시세 수신 시간 초과")), 2500);
+      socket.once("message", (raw) => { clearTimeout(timeout); resolve(JSON.parse(raw.toString())); });
+    });
+    expect(largeSubscription.type).toBe("quote");
+    expect(largeSubscription.quote.code).toBe("005930");
+    socket.send(JSON.stringify({ type: "subscribe", codes: Array(1001).fill("005930") }));
+    const rejectedSubscription = await new Promise<any>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("초과 구독 오류 응답 시간 초과")), 2500);
+      socket.once("message", (raw) => { clearTimeout(timeout); resolve(JSON.parse(raw.toString())); });
+    });
+    expect(rejectedSubscription.type).toBe("error");
     socket.close();
 
     const rejected = new WebSocket(`ws://127.0.0.1:${address.port}/ws`, { origin: "https://example.com" });

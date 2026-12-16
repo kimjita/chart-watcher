@@ -20,11 +20,13 @@ export interface Resource<T> {
  * key가 가리키는 데이터를 조회한다. key가 null이면 조회하지 않는다.
  * key가 바뀌면 이전 요청을 취소하고, 결과를 key와 함께 보관해 늦은 응답이 새 화면에 섞이지 않게 한다.
  * refreshMs를 주면 주기적으로 다시 조회하며, 재조회에 실패해도 마지막 데이터는 유지한다.
+ * 실패했을 때는 errorRefreshMs 뒤에 다시 조회한다.
  */
 export function useResource<T>(
   key: string | null,
   load: (signal: AbortSignal) => Promise<T>,
   refreshMs?: number,
+  errorRefreshMs = ERROR_REFRESH_MS,
 ): Resource<T> {
   const [settled, setSettled] = useState<Settled<T> | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -51,7 +53,7 @@ export function useResource<T>(
           data: previous?.key === currentKey ? previous.data : undefined,
           error,
         }));
-        delay &&= Math.min(delay, ERROR_REFRESH_MS);
+        delay &&= Math.min(delay, errorRefreshMs);
       }
       if (delay) timer = setTimeout(() => run(currentKey), delay);
     }
@@ -61,7 +63,7 @@ export function useResource<T>(
       controller.abort();
       clearTimeout(timer);
     };
-  }, [key, attempt, refreshMs]);
+  }, [key, attempt, refreshMs, errorRefreshMs]);
 
   const current = settled?.key === key ? settled : null;
   return {

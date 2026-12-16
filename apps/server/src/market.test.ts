@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { marketStatus, kstMidnight, kstParts, priceLimit } from "./market.js";
 import { MockMarketDataProvider } from "./provider.js";
-import { searchStocks, SHARES_OUTSTANDING, STOCKS } from "./stocks.js";
+import { searchIn, searchStocks, SHARES_OUTSTANDING, STOCKS } from "./stocks.js";
 
 const provider = new MockMarketDataProvider(STOCKS, searchStocks);
 
@@ -12,6 +12,36 @@ describe("종목 검색", () => {
     expect(searchStocks("ㅅㅅㅈㅈ")[0]?.code).toBe("005930");
     expect(searchStocks("0")).toHaveLength(20);
     expect(searchStocks("")).toEqual([]);
+  });
+
+  it("정확한 이름·코드와 전체 초성을 먼저 보여 주고 각 순서와 20개 제한을 지킨다", () => {
+    const ordered = [
+      { code: "100001", name: "LG에너지솔루션", market: "KOSPI" as const },
+      { code: "100002", name: "LG화학", market: "KOSPI" as const },
+      { code: "100003", name: "LG", market: "KOSPI" as const },
+      { code: "100004", name: "대양산업", market: "KOSPI" as const },
+      ...Array.from({ length: 22 }, (_, index) => ({ code: `2000${String(index).padStart(2, "0")}`, name: `대영${index}`, market: "KOSDAQ" as const })),
+      { code: "300001", name: "동양", market: "KOSPI" as const },
+      { code: "300002", name: "대원", market: "KOSPI" as const },
+    ];
+    expect(searchIn(ordered, "LG").slice(0, 3).map((stock) => stock.name)).toEqual(["LG", "LG에너지솔루션", "LG화학"]);
+    expect(searchIn([
+      { code: "100001", name: "005930 특별주", market: "KOSPI" },
+      { code: "005930", name: "삼성전자", market: "KOSPI" },
+    ], "005930")[0].name).toBe("삼성전자");
+    const initials = searchIn(ordered, "ㄷㅇ");
+    expect(initials.slice(0, 2).map((stock) => stock.name)).toEqual(["동양", "대원"]);
+    expect(initials).toHaveLength(20);
+  });
+
+  it("공백·대소문자·NFD·전각과 완성 글자/초성 혼합을 정규화한다", () => {
+    expect(searchStocks("SK 하이닉스")[0]?.code).toBe("000660");
+    expect(searchStocks("jypent")[0]?.code).toBe("035900");
+    expect(searchStocks("삼성  전자")[0]?.code).toBe("005930");
+    expect(searchStocks("삼성전자".normalize("NFD"))[0]?.code).toBe("005930");
+    expect(searchStocks("ＮＡＶＥＲ")[0]?.code).toBe("035420");
+    expect(searchStocks("삼ㅅ")[0]?.code).toBe("005930");
+    expect(searchStocks("ㅅㅅ전자")[0]?.code).toBe("005930");
   });
 });
 

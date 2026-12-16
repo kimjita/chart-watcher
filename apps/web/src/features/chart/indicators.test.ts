@@ -1,7 +1,7 @@
 import type { Candle } from "@stock/shared";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "./indicator-settings";
-import { bollinger, computeIndicators, ema, macd, rsi, sma } from "./indicators";
+import { bollinger, computeIndicators, ema, macd, missingIndicators, rsi, sma } from "./indicators";
 
 describe("sma", () => {
   it("기간이 찰 때까지 null이고 이후 구간 평균을 낸다", () => {
@@ -72,5 +72,12 @@ describe("computeIndicators", () => {
   it("봉이 없어도 선 구성은 같다", () => {
     const ids = (items: Candle[]) => computeIndicators(items, all).map((line) => line.id);
     expect(ids([])).toEqual(ids(candles));
+  });
+  it("봉이 모자라 한 번도 계산하지 못한 지표만 알려 준다", () => {
+    const closes = (count: number): Candle[] => Array.from({ length: count }, (_, time) => ({ ...candles[0], time }));
+    const missing = (count: number) => missingIndicators(computeIndicators(closes(count), all));
+    expect(missing(2)).toEqual(["MA3", "볼린저 밴드", "RSI(14)", "히스토그램", "MACD(12,26)", "시그널(9)"]);
+    expect(missing(26)).toEqual(["히스토그램", "시그널(9)"]);
+    expect(missing(34)).toEqual([]);
   });
 });

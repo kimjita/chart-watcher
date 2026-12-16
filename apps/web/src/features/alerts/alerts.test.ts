@@ -1,6 +1,6 @@
 import type { Quote } from "@stock/shared";
 import { describe, expect, it } from "vitest";
-import { checkNewAlert, isMet, observe, parseAlerts, rearm, type AlertKind, type PriceAlert } from "./alerts";
+import { checkNewAlert, codesToCheck, isMet, observe, parseAlerts, rearm, type AlertKind, type PriceAlert } from "./alerts";
 
 const alert = (over: Partial<PriceAlert> = {}): PriceAlert => ({
   id: "a",
@@ -64,6 +64,66 @@ describe("observe", () => {
   });
 });
 
+describe("등락률 알림의 날짜", () => {
+  const time = (text: string) => Date.parse(`${text}+09:00`) / 1000;
+  const [DAY1, DAY2] = [time("2026-12-15T15:30:00"), time("2026-12-16T15:30:00")];
+  const at = (changeRate: number, quoteTime: number) => ({ ...quote(1000, changeRate), time: quoteTime });
+  /** 시세를 차례로 반영하며 시세마다 바뀐 상태를 모은다. */
+  function states(start: PriceAlert, quotes: Quote[]) {
+    let alerts: readonly PriceAlert[] = [start];
+    return quotes.map((item) => {
+      alerts = observe(alerts, item).alerts;
+      // 저장했다가 다시 읽어도 판단이 이어져야 한다.
+      alerts = parseAlerts(JSON.stringify(alerts)).alerts;
+      return alerts[0].state;
+    });
+  }
+  const up = alert({ kind: "rateUp", value: 5 });
+  const down = alert({ kind: "rateDown", value: 5 });
+
+  it("이미 도달한 조건을 다음 거래일에도 만족하면 알린다", () => {
+    expect(states(up, [at(6, DAY1), at(6, DAY1), at(7, DAY2)])).toEqual(["met", "met", "fired"]);
+    expect(states(down, [at(-6, DAY1), at(-7, DAY2)])).toEqual(["met", "fired"]);
+  });
+  it("날짜는 KST 자정에 바뀐다", () => {
+    const [before, after] = [time("2026-12-15T23:59:59"), time("2026-12-16T00:00:00")];
+    expect(states(up, [at(6, DAY1), at(6, before), at(6, after)])).toEqual(["met", "met", "fired"]);
+  });
+  it("같은 날에는 벗어난 뒤 다시 도달해야 알린다", () => {
+    expect(states(up, [at(6, DAY1 - 9), at(7, DAY1 - 6), at(4, DAY1 - 3), at(5, DAY1)])).toEqual(["met", "met", "cleared", "fired"]);
+  });
+  it("다음 거래일에 벗어나 있으면 다시 감시한다", () => {
+    expect(states(up, [at(6, DAY1), at(1, DAY2), at(5, DAY2)])).toEqual(["met", "cleared", "fired"]);
+  });
+  it("이전 날짜의 시세는 날짜가 바뀐 것으로 보지 않는다", () => {
+    expect(states(up, [at(6, DAY2), at(7, DAY1), at(7, DAY2)])).toEqual(["met", "met", "met"]);
+    expect(states(up, [at(1, DAY2), at(7, DAY1), at(1, DAY2)])).toEqual(["cleared", "cleared", "cleared"]);
+  });
+  it.each(["met", "cleared"] as const)("날짜 없이 저장된 %s 알림은 첫 시세로 기준만 정한다", (state) => {
+    expect(states({ ...up, state }, [at(6, DAY1), at(6, DAY2)])).toEqual(["met", "fired"]);
+  });
+  it("다시 켠 알림은 날짜가 바뀌어도 첫 시세로 기준만 정한다", () => {
+    const fired = observe([{ ...up, state: "cleared", checkedDay: 1 }], at(6, DAY1)).alerts;
+    expect(fired[0].state).toBe("fired");
+    expect(states(fired[0], [at(6, DAY2)])).toEqual(["fired"]);
+    expect(states(rearm(fired, "a")[0], [at(6, DAY2)])).toEqual(["met"]);
+  });
+  it("목표가 알림은 날짜가 바뀌어도 규칙이 같다", () => {
+    expect(states(alert({ value: 900 }), [at(0, DAY1), at(0, DAY2)])).toEqual(["met", "met"]);
+  });
+});
+
+describe("codesToCheck", () => {
+  it("울린 알림을 빼고, 기준이 없는 알림의 종목을 따로 고른다", () => {
+    const on = (code: string, state: PriceAlert["state"]) => alert({ state, stock: { code, name: code, market: "KOSPI" } });
+    expect(codesToCheck([on("000660", "new"), on("005930", "cleared"), on("005930", "new"), on("035420", "fired")])).toEqual({
+      active: ["000660", "005930"],
+      unchecked: ["000660", "005930"],
+    });
+    expect(codesToCheck([on("005930", "met")])).toEqual({ active: ["005930"], unchecked: [] });
+  });
+});
+
 describe("checkNewAlert", () => {
   it.each<[AlertKind, number]>([
     ["priceAbove", 0],
@@ -82,9 +142,22 @@ describe("checkNewAlert", () => {
 });
 
 describe("parseAlerts", () => {
-  it.each([null, "{깨짐", "null", "{}"])("%j이면 빈 목록이다", (raw) => expect(parseAlerts(raw)).toEqual([]));
+  it("저장값이 없으면 빈 목록이다", () => expect(parseAlerts(null)).toEqual({ alerts: [], corrupt: false }));
+  it.each(["{깨짐", "null", "{}"])("%j이면 빈 목록과 손상 여부를 돌려준다", (raw) =>
+    expect(parseAlerts(raw)).toEqual({ alerts: [], corrupt: true }));
   it("읽을 수 있는 알림만 살린다", () => {
-    const broken = [null, alert({ value: -1 }), alert({ kind: "x" as AlertKind }), alert({ state: "fired" }), { ...alert(), stock: null }];
-    expect(parseAlerts(JSON.stringify([...broken, alert()]))).toEqual([alert()]);
+    const broken = [
+      null,
+      alert({ value: -1 }),
+      alert({ kind: "x" as AlertKind }),
+      alert({ state: "fired" }),
+      { ...alert(), stock: null },
+      alert({ stock: { code: "5930", name: "형식이 틀린 코드", market: "KOSPI" } }),
+      { ...alert(), checkedDay: "오늘" },
+    ];
+    expect(parseAlerts(JSON.stringify([...broken, alert()]))).toEqual({ alerts: [alert()], corrupt: true });
+  });
+  it("id가 겹치면 첫 알림만 남긴다", () => {
+    expect(parseAlerts(JSON.stringify([alert(), alert({ value: 200 })]))).toEqual({ alerts: [alert()], corrupt: true });
   });
 });

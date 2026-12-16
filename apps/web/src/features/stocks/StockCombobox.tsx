@@ -109,6 +109,8 @@ export function StockCombobox({ label, placeholder, onPick, isAdded, onEscape, a
         onChange={(event) => {
           setText(event.target.value);
           setOpen(true);
+          // 같은 검색어를 다시 입력해도 예전에 고른 위치가 아니라 첫 결과부터 시작한다.
+          setActive({ query: "", index: 0 });
         }}
         onClick={() => setOpen(true)}
         onKeyDown={handleKeyDown}

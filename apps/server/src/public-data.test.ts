@@ -24,17 +24,17 @@ const history = days.flatMap((day) => {
 
 /** 조건에 맞는 행을 돌려주는 가짜 포털 */
 function fakePortal(rows = history) {
-  const state = { rows, reply: null as null | (() => unknown), pageSize: Infinity };
+  const state = { rows, reply: null as null | (() => unknown), pageSize: Infinity, status: 200 };
   const request = vi.fn(async (input: unknown) => {
     const params = new URL(String(input)).searchParams;
-    if (state.reply) return new Response(JSON.stringify(state.reply()));
+    if (state.reply) return new Response(JSON.stringify(state.reply()), { status: state.status });
     const found = state.rows.filter((row) =>
       (!params.has("basDt") || row.basDt === params.get("basDt")) &&
       (!params.has("beginBasDt") || row.basDt >= params.get("beginBasDt")!) &&
       (!params.has("likeSrtnCd") || row.srtnCd.includes(params.get("likeSrtnCd")!)));
     const size = Math.min(state.pageSize, Number(params.get("numOfRows")));
     const start = (Number(params.get("pageNo")) - 1) * size;
-    return new Response(JSON.stringify(ok(found.slice(start, start + size), found.length)));
+    return new Response(JSON.stringify(ok(found.slice(start, start + size), found.length)), { status: state.status });
   });
   return { state, request: request as unknown as typeof fetch, calls: () => request.mock.calls.map(([url]) => new URL(String(url)).searchParams) };
 }
@@ -114,6 +114,19 @@ describe("PublicDataProvider", () => {
     portal.state.reply = null;
     expect(await provider.quotes(["005930"])).toHaveLength(1);
   });
+
+  it("정상 JSON이 와도 HTTP 500은 거절하고, HTTP 403의 키 오류 안내는 유지한다", async () => {
+    const portal = fakePortal();
+    const provider = new PublicDataProvider("SECRET", { fetch: portal.request, now: () => NOW });
+    portal.state.status = 500;
+    await expect(provider.quotes(["005930"])).rejects.toThrow("HTTP 500");
+    expect(String(await provider.quotes(["005930"]).catch((error: Error) => error))).not.toContain("SECRET");
+
+    portal.state.status = 403;
+    portal.state.reply = () => gatewayError("30");
+    await expect(provider.quotes(["005930"])).rejects.toThrow("등록되지 않은 인증키");
+    expect(String(await provider.quotes(["005930"]).catch((error: Error) => error))).not.toContain("SECRET");
+  });
 });
 
 describe("toAdjustedCandles", () => {
@@ -155,6 +168,19 @@ describe("공공데이터를 쓰는 서버", () => {
     } finally {
       await app.close();
     }
+  });
+
+  it("HTTP 500의 정상 모양 본문을 502 UPSTREAM으로 돌려준다", async () => {
+    const portal = fakePortal();
+    portal.state.status = 500;
+    const app = createMarketServer(0, new PublicDataProvider("key", { fetch: portal.request, now: () => NOW }));
+    await app.listen();
+    const { port } = app.server.address() as { port: number };
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/api/stocks/005930`);
+      expect(response.status).toBe(502);
+      expect(await response.json()).toMatchObject({ error: { code: "UPSTREAM", message: expect.stringContaining("HTTP 500") } });
+    } finally { await app.close(); }
   });
 });
 

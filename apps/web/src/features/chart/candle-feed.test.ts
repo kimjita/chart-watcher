@@ -1,5 +1,5 @@
 import type { Candle, Quote } from "@stock/shared";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCandles, getQuotes } from "@/lib/api";
 import { subscribeQuotes } from "@/lib/quote-stream";
 import { startCandleFeed } from "./candle-feed";
@@ -15,6 +15,7 @@ const bar: Candle = { time: kst("2026-03-12T10:00:00"), open: 100, high: 100, lo
 
 const unsubscribe = vi.fn();
 let emit: (quote: Quote) => void;
+let reconnect: (() => void) | undefined;
 
 function start() {
   const callbacks = { onSnapshot: vi.fn(), onUpdate: vi.fn(), onError: vi.fn() };
@@ -23,8 +24,9 @@ function start() {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(subscribeQuotes).mockImplementation((_, listener) => {
+  vi.mocked(subscribeQuotes).mockImplementation((_, listener, onReconnect) => {
     emit = listener;
+    reconnect = onReconnect;
     return unsubscribe;
   });
   vi.mocked(getCandles).mockResolvedValue([bar]);
@@ -72,4 +74,60 @@ it("첫 조회 실패만 오류로 알리고, 시세 조회만 실패하면 봉�
   vi.mocked(getCandles).mockRejectedValue(error);
   const failed = start();
   await vi.waitFor(() => expect(failed.onError).toHaveBeenCalledWith(error));
+});
+
+describe("다시 조회", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("첫 조회에 실패하면 간격을 늘려 가며 다시 시도하고, 성공하면 첫 결과로 전달한다", async () => {
+    vi.mocked(getCandles).mockRejectedValue(new TypeError("Failed to fetch"));
+    const { feed, onSnapshot, onError } = start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onError).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(getCandles).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(getCandles).toHaveBeenCalledTimes(2);
+
+    vi.mocked(getCandles).mockResolvedValue([bar]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onSnapshot).toHaveBeenCalledExactlyOnceWith([bar], true);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(getCandles).toHaveBeenCalledTimes(3);
+    feed.stop();
+  });
+
+  it("중지하면 예약된 재시도를 취소한다", async () => {
+    vi.mocked(getCandles).mockRejectedValue(new Error("실패"));
+    const { feed } = start();
+    await vi.advanceTimersByTimeAsync(0);
+    feed.stop();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(getCandles).toHaveBeenCalledTimes(1);
+  });
+
+  it("다시 연결되면 끊긴 사이의 고가를 서버 값으로 채운다", async () => {
+    const { feed, onSnapshot } = start();
+    await vi.advanceTimersByTimeAsync(0);
+    const server = { ...bar, high: 130 };
+    vi.mocked(getCandles).mockResolvedValue([server]);
+    reconnect?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onSnapshot).toHaveBeenLastCalledWith([server], false);
+    feed.stop();
+  });
+
+  it("조회 중에 다시 연결되면 그 조회가 끝난 뒤 한 번 더 조회한다", async () => {
+    let resolve!: (candles: Candle[]) => void;
+    vi.mocked(getCandles).mockReturnValueOnce(new Promise((done) => (resolve = done)));
+    const { feed } = start();
+    reconnect?.();
+    reconnect?.();
+    expect(getCandles).toHaveBeenCalledTimes(1);
+    resolve([bar]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getCandles).toHaveBeenCalledTimes(2);
+    feed.stop();
+  });
 });

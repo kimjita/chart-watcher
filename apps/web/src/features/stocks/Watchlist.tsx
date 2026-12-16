@@ -3,6 +3,7 @@
 import type { Quote, Stock } from "@stock/shared";
 import { useRef, useState } from "react";
 import { formatChange, formatNumber, formatRate, getDirection } from "./format";
+import { focusAfterRemove } from "./focus";
 import { Sparkline } from "./Sparkline";
 import { StockCombobox } from "./StockCombobox";
 import { useQuotes } from "./use-quotes";
@@ -82,7 +83,7 @@ export function Watchlist({ selectedCode, onSelect }: WatchlistProps) {
       {!watchlist && <p className={styles.empty}>관심 종목을 불러오는 중…</p>}
       {watchlist && groups.length === 0 && <p className={styles.empty}>그룹이 없습니다. 그룹을 추가하세요.</p>}
       {groups.map((group) => (
-        <Group key={group.id} group={group} groups={groups}>
+        <Group key={group.id} group={group} groups={groups} onRemoved={() => addButtonRef.current?.focus()}>
           {group.stocks.map((stock) => (
             <StockRow
               key={stock.code}
@@ -100,7 +101,14 @@ export function Watchlist({ selectedCode, onSelect }: WatchlistProps) {
   );
 }
 
-function Group({ group, groups, children }: { group: WatchGroup; groups: WatchGroup[]; children: React.ReactNode }) {
+interface GroupProps {
+  group: WatchGroup;
+  groups: WatchGroup[];
+  onRemoved: () => void;
+  children: React.ReactNode;
+}
+
+function Group({ group, groups, onRemoved, children }: GroupProps) {
   const [editor, setEditor] = useState<"add" | "rename" | null>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const renameRef = useRef<HTMLButtonElement>(null);
@@ -114,6 +122,7 @@ function Group({ group, groups, children }: { group: WatchGroup; groups: WatchGr
     const count = group.stocks.length;
     if (count > 0 && !window.confirm(`'${group.name}' 그룹과 종목 ${count}개를 삭제할까요?`)) return;
     watchlistStore.update((current) => removeGroup(current, group.id));
+    onRemoved();
   }
 
   return (
@@ -267,7 +276,15 @@ function StockRow({ stock, quote, placeholder, selected, onSelect, onRemove }: S
           <span className={`${styles.quote} ${styles.code}`}>{placeholder}</span>
         )}
       </button>
-      <button type="button" className={styles.remove} aria-label={`${stock.name} 제거`} onClick={onRemove}>
+      <button
+        type="button"
+        className={styles.remove}
+        aria-label={`${stock.name} 제거`}
+        onClick={(event) => {
+          focusAfterRemove(event.currentTarget, "button");
+          onRemove();
+        }}
+      >
         ×
       </button>
     </li>

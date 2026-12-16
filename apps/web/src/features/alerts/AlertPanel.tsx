@@ -3,7 +3,9 @@
 import { useState, type FormEvent } from "react";
 import type { Stock } from "@stock/shared";
 import { formatNumber, formatRate, formatTime } from "@/features/stocks/format";
+import { focusAfterRemove } from "@/features/stocks/focus";
 import { useHealth } from "@/features/stocks/use-health";
+import { REFRESH_MS } from "@/features/stocks/use-quotes";
 import { useResource } from "@/features/stocks/use-resource";
 import { getStockDetail } from "@/lib/api";
 import {
@@ -13,7 +15,6 @@ import {
   isPriceKind,
   rearm,
   type AlertKind,
-  type AlertState,
   type PriceAlert,
 } from "./alerts";
 import styles from "./AlertPanel.module.css";
@@ -26,15 +27,24 @@ const KIND_LABELS: Record<AlertKind, string> = {
   rateUp: "상승률 이상",
   rateDown: "하락률 이상",
 };
-const STATE_LABELS: Record<Exclude<AlertState, "fired">, string> = {
-  new: "시세 확인 중",
-  cleared: "감시 중",
-  met: "이미 도달함 · 벗어난 뒤 다시 도달하면 알림",
+
+function stateText({ state, kind }: PriceAlert): string {
+  if (state === "new") return "시세 확인 중";
+  if (state === "cleared") return "감시 중";
+  return isPriceKind(kind)
+    ? "이미 도달함 · 벗어난 뒤 다시 도달하면 알림"
+    : "이미 도달함 · 벗어난 뒤 다시 도달하거나 다음 거래일에 도달하면 알림";
+}
+
+const PROBLEMS = {
+  corrupt: "저장된 알림 일부가 손상되어 읽을 수 있는 알림만 불러왔습니다.",
+  unsaved: "브라우저에 저장하지 못해 새로고침하면 알림이 사라집니다.",
 };
 
+/** 종가로 확인할 때도 맞는 문구가 되도록 '현재가' 대신 시세의 기준 시각을 적는다. */
 function firedText({ firedQuote }: PriceAlert): string {
   if (!firedQuote) return "";
-  return `${formatNumber(firedQuote.price)}원 (${formatRate(firedQuote.changeRate)})`;
+  return `${formatNumber(firedQuote.price)}원 (${formatRate(firedQuote.changeRate)}) · ${formatTime(firedQuote.time)} 기준`;
 }
 
 interface AlertPanelProps {
@@ -49,11 +59,12 @@ export function AlertPanel({ selectedCode, onSelect }: AlertPanelProps) {
   const [toasts, setToasts] = useState<PriceAlert[]>([]);
   const dismiss = (id: string) => setToasts((current) => current.filter((toast) => toast.id !== id));
 
-  const { error } = useAlertMonitor(alerts, (alert) => {
+  const { error, missing } = useAlertMonitor(alerts, (alert) => {
     setToasts((current) => [alert, ...current.filter((toast) => toast.id !== alert.id)]);
     notify(`${alert.stock.name} ${describeCondition(alert)}`, {
-      tag: alert.id,
-      body: `현재가 ${firedText(alert)}`,
+      // 여러 탭에서 동시에 울리면 하나로 합치고, 다시 켠 뒤 울리면 새 알림으로 띄운다.
+      tag: `${alert.id}:${alert.firedQuote?.time}`,
+      body: firedText(alert),
       onClick: () => onSelect(alert.stock.code),
     });
   });
@@ -74,12 +85,22 @@ export function AlertPanel({ selectedCode, onSelect }: AlertPanelProps) {
               </span>
               <span className={styles.state}>
                 {alert.state === "fired"
-                  ? `도달 · ${firedText(alert)} · ${formatTime(alert.firedQuote?.time ?? 0)}`
-                  : STATE_LABELS[alert.state]}
+                  ? `도달 · ${firedText(alert)}`
+                  : missing.includes(alert.stock.code)
+                    ? "시세가 없어 감시할 수 없음"
+                    : stateText(alert)}
               </span>
             </button>
             {alert.state === "fired" && (
-              <button type="button" className={styles.action} onClick={() => alertStore.update((list) => rearm(list, alert.id))}>
+              <button
+                type="button"
+                className={styles.action}
+                onClick={(event) => {
+                  // 누른 버튼이 사라지므로 같은 항목의 첫 버튼으로 포커스를 옮긴다.
+                  event.currentTarget.closest("li")?.querySelector("button")?.focus();
+                  alertStore.update((list) => rearm(list, alert.id));
+                }}
+              >
                 다시 켜기
               </button>
             )}
@@ -87,7 +108,10 @@ export function AlertPanel({ selectedCode, onSelect }: AlertPanelProps) {
               type="button"
               className={styles.action}
               aria-label={`${alert.stock.name} ${describeCondition(alert)} 알림 삭제`}
-              onClick={() => alertStore.update((list) => list.filter((item) => item.id !== alert.id))}
+              onClick={(event) => {
+                focusAfterRemove(event.currentTarget, "input");
+                alertStore.update((list) => list.filter((item) => item.id !== alert.id));
+              }}
             >
               ×
             </button>
@@ -95,7 +119,7 @@ export function AlertPanel({ selectedCode, onSelect }: AlertPanelProps) {
         ))}
       </ul>
       {error && <p role="status" className={styles.problem}>시세를 받지 못해 알림이 늦어질 수 있습니다. {error}</p>}
-      {snapshot?.unsaved && <p role="status" className={styles.problem}>브라우저에 저장하지 못해 새로고침하면 알림이 사라집니다.</p>}
+      {snapshot?.problem && <p role="status" className={styles.problem}>{PROBLEMS[snapshot.problem]}</p>}
 
       <div className={styles.toasts} role="alert">
         {toasts.map((toast) => (
@@ -111,7 +135,7 @@ export function AlertPanel({ selectedCode, onSelect }: AlertPanelProps) {
               <strong>
                 {toast.stock.name} {describeCondition(toast)}
               </strong>
-              <span className={styles.state}>현재가 {firedText(toast)}</span>
+              <span className={styles.state}>{firedText(toast)}</span>
             </button>
             <button type="button" className={styles.action} aria-label="알림 닫기" onClick={() => dismiss(toast.id)}>
               ×
@@ -141,7 +165,7 @@ function NotificationStatusRow() {
 }
 
 function NewAlert({ code, alerts }: { code: string; alerts: readonly PriceAlert[] }) {
-  const { data: detail } = useResource(code, (signal) => getStockDetail(code, signal));
+  const { data: detail, error } = useResource(code, (signal) => getStockDetail(code, signal), REFRESH_MS);
   const [kind, setKind] = useState<AlertKind>("priceAbove");
   const [value, setValue] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
@@ -193,6 +217,9 @@ function NewAlert({ code, alerts }: { code: string; alerts: readonly PriceAlert[
         추가
       </button>
       {problem && <p role="alert" className={styles.formProblem}>{problem}</p>}
+      {!detail && error && (
+        <p role="status" className={styles.formProblem}>종목 정보를 불러오지 못해 알림을 추가할 수 없습니다. {error}</p>
+      )}
     </form>
   );
 }

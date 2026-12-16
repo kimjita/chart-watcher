@@ -250,8 +250,12 @@ export class PublicDataProvider implements MarketDataProvider {
       serviceKey: this.key, resultType: "json", numOfRows: String(PAGE_SIZE), pageNo: String(page), ...params,
     });
     let text: string;
+    let status: number;
+    let ok: boolean;
     try {
       const response = await this.request(`${ENDPOINT}?${query}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+      status = response.status;
+      ok = response.ok;
       text = await response.text();
     } catch {
       // 원래 오류에는 인증키가 든 주소가 섞일 수 있어 그대로 내보내지 않는다.
@@ -260,6 +264,8 @@ export class PublicDataProvider implements MarketDataProvider {
     let payload: unknown;
     try { payload = JSON.parse(text); }
     catch { throw new UpstreamError("공공데이터포털의 응답을 읽을 수 없습니다."); }
-    return readBody(payload);
+    const body = readBody(payload);
+    if (!ok) throw new UpstreamError(`공공데이터포털에서 HTTP ${status} 오류가 발생했습니다.`);
+    return body;
   }
 }

@@ -134,6 +134,13 @@ export function computeIndicators(candles: Candle[], settings: IndicatorSettings
   return lines;
 }
 
+/** 봉이 모자라 한 번도 계산하지 못한 지표의 이름 */
+export function missingIndicators(lines: IndicatorLine[]): string[] {
+  const missing = lines.filter(({ values }) => (values.at(-1) ?? null) === null);
+  // 볼린저 밴드의 세 선은 필요한 봉 수가 같아 하나로 묶는다.
+  return [...new Set(missing.map(({ id, label }) => (id.startsWith("bb-") ? "볼린저 밴드" : label)))];
+}
+
 export function formatIndicator(value: number, pane: IndicatorPane): string {
   const digits = pane === "price" ? 0 : 1;
   return value.toLocaleString("ko-KR", { minimumFractionDigits: digits, maximumFractionDigits: digits });

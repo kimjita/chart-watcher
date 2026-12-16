@@ -71,10 +71,11 @@ export function addToFirstGroup(groups: Groups, stock: Stock): WatchGroup[] {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
-const isStock = (value: unknown): value is Stock =>
+/** 서버는 형식이 틀린 코드가 하나라도 있으면 요청 전체를 거절하므로 코드 형식까지 확인한다. */
+export const isStock = (value: unknown): value is Stock =>
   isRecord(value) &&
   typeof value.code === "string" &&
-  value.code !== "" &&
+  /^[0-9A-Za-z]{6}$/.test(value.code) &&
   typeof value.name === "string" &&
   (value.market === "KOSPI" || value.market === "KOSDAQ");
 
@@ -136,6 +137,8 @@ export function createWatchlistStore(getStorage: () => WatchlistStorage) {
 
   const getSnapshot = () => (snapshot ??= read());
   const emit = () => listeners.forEach((listener) => listener());
+  /** 다른 탭이 방금 바꾼 내용을 덮어쓰지 않도록 쓰기 직전에 저장값을 다시 읽는다. */
+  const latest = () => (getSnapshot().problem === "unsaved" ? getSnapshot() : read()).groups;
 
   return {
     getSnapshot,
@@ -146,7 +149,7 @@ export function createWatchlistStore(getStorage: () => WatchlistStorage) {
       };
     },
     update(edit: (groups: Groups) => WatchGroup[]) {
-      const groups = edit(getSnapshot().groups);
+      const groups = edit(latest());
       let problem: WatchlistSnapshot["problem"] = null;
       try {
         getStorage().setItem(STORAGE_KEY, JSON.stringify(groups));

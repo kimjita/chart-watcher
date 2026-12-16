@@ -3,7 +3,8 @@ import type { Candle, Quote, StockDetail } from "@stock/shared";
 const DAY = 86_400;
 const KST_OFFSET = 9 * 3_600;
 
-const kstDay = (time: number) => Math.floor((time + KST_OFFSET) / DAY);
+/** 1970-01-01부터 센 KST 날짜 번호 */
+export const kstDay = (time: number) => Math.floor((time + KST_OFFSET) / DAY);
 
 export type QuoteMap = Readonly<Record<string, Quote>>;
 

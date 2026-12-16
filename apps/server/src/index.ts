@@ -59,7 +59,8 @@ async function handleRequest(provider: MarketDataProvider, req: IncomingMessage,
     const codesValue = url.searchParams.getAll("codes");
     if (codesValue.length !== 1 || !codesValue[0] || codesValue[0].length > 1000) { badRequest(res, "codes에 종목 코드를 쉼표로 구분해 입력해 주세요."); return; }
     const codes = codesValue[0].split(",");
-    if (codes.length > 100 || codes.some((code) => !codePattern.test(code))) { badRequest(res, "종목 코드는 영문 또는 숫자 6자리로 입력해 주세요."); return; }
+    if (codes.length > 100) { badRequest(res, "한 번에 조회할 수 있는 종목은 최대 100개입니다."); return; }
+    if (codes.some((code) => !codePattern.test(code))) { badRequest(res, "종목 코드는 영문 또는 숫자 6자리로 입력해 주세요."); return; }
     sendJson(res, 200, await provider.quotes([...new Set(codes)])); return;
   }
   const detailMatch = url.pathname.match(/^\/api\/stocks\/([^/]+)$/);
@@ -123,7 +124,7 @@ export function createMarketServer(
         ws.send(JSON.stringify({ type: "error", message: "JSON 형식의 메시지가 필요합니다." } satisfies ServerMessage)); return;
       }
       const request = message as Partial<ClientMessage>;
-      if (request.type !== "subscribe" || !Array.isArray(request.codes) || request.codes.length > 100 ||
+      if (request.type !== "subscribe" || !Array.isArray(request.codes) || request.codes.length > 1000 ||
         request.codes.some((code) => typeof code !== "string" || !codePattern.test(code))) {
         ws.send(JSON.stringify({ type: "error", message: "subscribe와 6자리 종목 코드 목록을 보내 주세요." } satisfies ServerMessage)); return;
       }

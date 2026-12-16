@@ -6,28 +6,24 @@
 .group button:hover { color: var(--text); }
 .group button[aria-pressed="true"] { background: var(--border); color: var(--text); }
 
-/* 값이 나타나거나 줄바꿈되어도 차트가 밀리지 않도록 높이를 확보한다. */
-.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; min-height: 22px; margin: 8px 0; color: var(--muted); font-size: 13px; }
+/* 값의 길이에 따라 줄 수가 바뀌면 차트가 위아래로 밀리므로, 값마다 가장 긴 경우의 폭을 확보한다. */
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin: 8px 0; color: var(--muted); font-size: 13px; }
 .legend dl { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; }
 .legend dl div { display: flex; gap: 4px; }
-.legend dd { margin: 0; }
+.legend > span { min-width: 11.5em; }
+.legend dd { min-width: 4.8em; margin: 0; }
+.legend dl div:last-child dd { min-width: 6.5em; }
 .up dd { color: var(--up); }
 .down dd { color: var(--down); }
 .legend dl div:last-child dd { color: var(--text); }
 
-.indicators { display: flex; flex-wrap: wrap; gap: 2px 12px; min-height: 20px; margin: 0 0 8px; font-size: 12px; }
+.indicators { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0 0 8px; font-size: 12px; }
 .indicators div { display: flex; gap: 4px; }
-.indicators dd { margin: 0; }
+.indicators dd { min-width: 5.5em; margin: 0; white-space: nowrap; }
 
 .chartArea { position: relative; height: calc(clamp(320px, 60vh, 640px) + var(--lower-panes, 0) * 130px); }
 .chart { height: 100%; }
+.notice { position: absolute; top: 8px; left: 8px; z-index: 2; max-width: 75%; margin: 0; color: var(--muted); font-size: 12px; pointer-events: none; }
 .overlay { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 16px; background: var(--panel); color: var(--muted); font-size: 14px; text-align: center; }
 .overlay p { margin: 0; }
 .overlay button { padding: 6px 14px; border: 1px solid var(--border); border-radius: 6px; background: none; color: var(--text); cursor: pointer; }
-
-@media (max-width: 800px) {
-  .legend { min-height: 42px; }
-}
-@media (max-width: 480px) {
-  .legend { min-height: 62px; }
-}

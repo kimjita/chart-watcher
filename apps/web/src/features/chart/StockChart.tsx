@@ -7,6 +7,7 @@ import { startCandleFeed } from "./candle-feed";
 import { formatCandleTime } from "./candle-time";
 import { createChartView, type ChartType, type ChartView, type Focus } from "./chart-view";
 import { IndicatorControls } from "./IndicatorControls";
+import { computeIndicators } from "./indicators";
 import { indicatorStore, useIndicatorSettings } from "./use-indicator-settings";
 import styles from "./StockChart.module.css";
 
@@ -36,18 +37,23 @@ function errorMessage(error: unknown): string {
 export function StockChart({ code }: { code: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<ChartView | null>(null);
-  const [interval, setCandleInterval] = useState<CandleInterval>("1d");
+  const [selectedInterval, setSelectedInterval] = useState<CandleInterval>("1d");
   const [type, setType] = useState<ChartType>("candle");
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<LoadResult | null>(null);
   const [focused, setFocused] = useState<Focus | null>(null);
   const available = useHealth().data?.intervals ?? COMMON_INTERVALS;
+  // 보는 중에 서버의 제공처가 바뀌어 고른 주기가 없어질 수 있다.
+  const interval = available.includes(selectedInterval) ? selectedInterval : "1d";
   const indicators = useIndicatorSettings();
   const lowerPanes = Number(indicators.rsi.enabled) + Number(indicators.macd.enabled);
 
   // 현재 요청의 결과가 아니면 아직 불러오는 중으로 본다.
   const key = `${code}/${interval}/${attempt}`;
   const current = result?.key === key ? result : null;
+  const shown = current?.status === "ready" ? focused : null;
+  // 선의 구성은 봉과 무관하므로, 불러오는 중에도 같은 자리에 이름을 보여 줄 수 있다.
+  const indicatorLines = computeIndicators([], indicators);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -99,7 +105,7 @@ export function StockChart({ code }: { code: string }) {
       <div className={styles.toolbar}>
         <div className={styles.group} role="group" aria-label="봉 주기">
           {CANDLE_INTERVALS.filter((value) => available.includes(value)).map((value) => (
-            <button key={value} type="button" aria-pressed={value === interval} onClick={() => setCandleInterval(value)}>
+            <button key={value} type="button" aria-pressed={value === interval} onClick={() => setSelectedInterval(value)}>
               {INTERVAL_LABELS[value]}
             </button>
           ))}
@@ -115,23 +121,25 @@ export function StockChart({ code }: { code: string }) {
 
       <IndicatorControls settings={indicators} onChange={indicatorStore.set} />
 
-      <div className={styles.legend}>
-        {current?.status === "ready" && focused && <Legend candle={focused.candle} interval={interval} />}
-      </div>
-      {indicators.ma.enabled || indicators.bollinger.enabled || lowerPanes > 0 ? (
+      <Legend candle={shown?.candle} interval={interval} />
+      {indicatorLines.length > 0 && (
         <dl className={styles.indicators} aria-label="지표 값">
-          {current?.status === "ready" &&
-            focused?.indicators.map(({ id, label, color, text }) => (
-              <div key={id}>
-                <dt style={{ color }}>{label}</dt>
-                <dd>{text}</dd>
-              </div>
-            ))}
+          {indicatorLines.map(({ id, label, color }) => (
+            <div key={id}>
+              <dt style={{ color }}>{label}</dt>
+              <dd>{shown?.indicators[id] ?? "–"}</dd>
+            </div>
+          ))}
         </dl>
-      ) : null}
+      )}
 
       <div className={styles.chartArea} style={{ "--lower-panes": lowerPanes } as CSSProperties}>
         <div ref={containerRef} className={styles.chart} />
+        {shown && shown.missing.length > 0 && (
+          <p className={styles.notice}>
+            봉이 {shown.candleCount}개뿐이라 계산할 수 없는 지표: {shown.missing.join(", ")}
+          </p>
+        )}
         {current?.status !== "ready" && (
           <div className={styles.overlay}>
             {!current && <p role="status">차트를 불러오는 중입니다.</p>}
@@ -149,25 +157,27 @@ export function StockChart({ code }: { code: string }) {
   );
 }
 
-function Legend({ candle, interval }: { candle: Candle; interval: CandleInterval }) {
+/** 봉이 없을 때도 같은 자리를 차지해야 불러오는 동안 차트가 밀리지 않는다. */
+function Legend({ candle, interval }: { candle?: Candle; interval: CandleInterval }) {
   const values = [
-    ["시가", candle.open],
-    ["고가", candle.high],
-    ["저가", candle.low],
-    ["종가", candle.close],
-    ["거래량", candle.volume],
+    ["시가", candle?.open],
+    ["고가", candle?.high],
+    ["저가", candle?.low],
+    ["종가", candle?.close],
+    ["거래량", candle?.volume],
   ] as const;
+  const direction = candle && (candle.close >= candle.open ? styles.up : styles.down);
   return (
-    <>
-      <span>{formatCandleTime(candle.time, interval)}</span>
-      <dl className={candle.close >= candle.open ? styles.up : styles.down}>
+    <div className={styles.legend}>
+      <span>{candle ? formatCandleTime(candle.time, interval) : "–"}</span>
+      <dl className={direction}>
         {values.map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
-            <dd>{value.toLocaleString("ko-KR")}</dd>
+            <dd>{value?.toLocaleString("ko-KR") ?? "–"}</dd>
           </div>
         ))}
       </dl>
-    </>
+    </div>
   );
 }

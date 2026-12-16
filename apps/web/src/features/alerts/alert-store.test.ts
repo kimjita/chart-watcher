@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PriceAlert } from "./alerts";
-import { createAlertStore } from "./alert-store";
+import { createAlertStore, STORAGE_KEY } from "./alert-store";
 
 const alert = (id: string): PriceAlert => ({
   id,
@@ -9,7 +9,7 @@ const alert = (id: string): PriceAlert => ({
   value: 100,
   state: "cleared",
 });
-const quote = (price: number) => ({ code: "005930", price, change: 0, changeRate: 0, volume: 1, time: 1 });
+const quote = (price: number, time = 1) => ({ code: "005930", price, change: 0, changeRate: 0, volume: 1, time });
 
 function memoryStorage() {
   const data = new Map<string, string>();
@@ -28,6 +28,33 @@ describe("createAlertStore", () => {
     expect(store.observe(quote(110))).toEqual([]);
     expect(createAlertStore(() => storage).getSnapshot().alerts[0].state).toBe("fired");
   });
+  it("늦게 도착한 이전 시세로 울리거나 기준을 바꾸지 않는다", () => {
+    const storage = memoryStorage();
+    const store = createAlertStore(() => storage);
+    store.update(() => [{ ...alert("a"), state: "new" }]);
+    store.observe(quote(90, 1010));
+    expect(store.observe(quote(105, 1000))).toEqual([]);
+    expect(store.getSnapshot().alerts[0].state).toBe("cleared");
+    expect(store.observe(quote(105, 1011))).toHaveLength(1);
+  });
+  it("같은 시각의 시세로도 새 알림의 기준을 정한다", () => {
+    const storage = memoryStorage();
+    const store = createAlertStore(() => storage);
+    store.update(() => [alert("a")]);
+    store.observe(quote(90, 1000));
+    store.update((list) => [...list, { ...alert("b"), state: "new" }]);
+    store.observe(quote(90, 1000));
+    expect(store.getSnapshot().alerts.map((item) => item.state)).toEqual(["cleared", "cleared"]);
+  });
+  it("손상 안내를 사용자가 목록을 고칠 때까지 남긴다", () => {
+    const storage = memoryStorage();
+    storage.setItem(STORAGE_KEY, JSON.stringify([alert("a"), null]));
+    const store = createAlertStore(() => storage);
+    store.observe(quote(100));
+    expect(store.getSnapshot()).toMatchObject({ problem: "corrupt", alerts: [{ state: "fired" }] });
+    store.update(() => []);
+    expect(store.getSnapshot().problem).toBeNull();
+  });
   it("다른 탭이 추가한 알림을 덮어쓰지 않는다", () => {
     const storage = memoryStorage();
     const [first, second] = [createAlertStore(() => storage), createAlertStore(() => storage)];
@@ -42,7 +69,7 @@ describe("createAlertStore", () => {
     });
     store.update((list) => [...list, alert("a")]);
     store.update((list) => [...list, alert("b")]);
-    expect(store.getSnapshot()).toMatchObject({ unsaved: true, alerts: [{ id: "a" }, { id: "b" }] });
+    expect(store.getSnapshot()).toMatchObject({ problem: "unsaved", alerts: [{ id: "a" }, { id: "b" }] });
     expect(store.observe(quote(100))).toHaveLength(2);
   });
 });

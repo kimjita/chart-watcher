@@ -27,7 +27,7 @@ export async function requestNotification() {
 }
 
 interface NotifyOptions {
-  /** 같은 tag의 알림은 하나만 표시되므로 탭을 여러 개 열어도 중복되지 않는다. */
+  /** 같은 tag의 알림은 하나만 표시된다. 먼저 뜬 알림이 남아 있으면 소리 없이 교체된다. */
   tag: string;
   body: string;
   onClick: () => void;

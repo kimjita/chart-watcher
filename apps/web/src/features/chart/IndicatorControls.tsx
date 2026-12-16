@@ -81,8 +81,15 @@ function SettingsForm({ settings, onSubmit, onCancel }: SettingsFormProps) {
   const [draft, setDraft] = useState(() => toDraft(settings));
   const [problem, setProblem] = useState<string | null>(null);
 
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // "1e"처럼 숫자가 아닌 입력은 값이 빈 문자열로 와서, 일부러 비운 칸과 구별되지 않는다.
+    const unreadable = [...event.currentTarget.querySelectorAll("input")].find((input) => input.validity.badInput);
+    if (unreadable) {
+      setProblem("숫자가 아닌 값이 있습니다. 커서가 있는 칸을 고쳐 주세요.");
+      unreadable.focus();
+      return;
+    }
     const [period, multiplier] = draft.bollinger.map(Number);
     const [fast, slow, signal] = draft.macd.map(Number);
     const next: IndicatorSettings = {

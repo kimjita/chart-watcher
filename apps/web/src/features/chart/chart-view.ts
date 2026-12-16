@@ -15,7 +15,7 @@ import {
 } from "lightweight-charts";
 import { formatCandleTime, formatTick, fromChartTime, isIntraday, toChartTime, type TickUnit } from "./candle-time";
 import type { IndicatorSettings } from "./indicator-settings";
-import { computeIndicators, formatIndicator, type IndicatorLine, type IndicatorPane } from "./indicators";
+import { computeIndicators, formatIndicator, missingIndicators, type IndicatorLine, type IndicatorPane } from "./indicators";
 
 export type ChartType = "candle" | "line";
 
@@ -42,7 +42,11 @@ const volumeFormat = {
 /** 십자선 위치(없으면 마지막 봉)의 봉과 지표 값 */
 export interface Focus {
   candle: Candle;
-  indicators: { id: string; label: string; color: string; text: string }[];
+  /** 지표 선의 id별 표시 값. 아직 계산할 수 없는 봉이면 그 id가 없다. */
+  indicators: Record<string, string>;
+  /** 전체 봉 개수와, 봉이 모자라 계산하지 못한 지표의 이름 */
+  candleCount: number;
+  missing: string[];
 }
 
 interface DrawnIndicator {
@@ -135,11 +139,13 @@ export function createChartView(container: HTMLElement, onFocus: (focus: Focus |
     const index = (hoveredTime !== null ? indexByTime.get(hoveredTime) : undefined) ?? candles.length - 1;
     const candle = candles[index];
     if (!candle) return onFocus(null);
-    const indicators = drawn.map(({ line: { id, label, color, pane, values } }) => {
+    const lines = drawn.map(({ line }) => line);
+    const indicators: Focus["indicators"] = {};
+    for (const { id, pane, values } of lines) {
       const value = values[index] ?? null;
-      return { id, label, color, text: value === null ? "–" : formatIndicator(value, pane) };
-    });
-    onFocus({ candle, indicators });
+      if (value !== null) indicators[id] = formatIndicator(value, pane);
+    }
+    onFocus({ candle, indicators, candleCount: candles.length, missing: missingIndicators(lines) });
   }
 
   function indicatorPoint(line: IndicatorLine, index: number) {
@@ -169,6 +175,8 @@ export function createChartView(container: HTMLElement, onFocus: (focus: Focus |
     );
     if (pane === "rsi") {
       series.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
+      // 기본 여백은 커서 RSI에 없는 120 눈금이 생긴다.
+      series.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.08 } });
       for (const price of [30, 70]) {
         series.createPriceLine({ price, color: color("--muted"), lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false });
       }
