@@ -115,9 +115,26 @@ const toQuote = (row: DayRow): Quote => ({
   time: toMidnight(row.date) + CLOSE_TIME,
 });
 
-const toCandle = ({ date, open, high, low, close, volume }: DayRow): Candle => ({
-  time: toMidnight(date), open, high, low, close, volume,
-});
+/**
+ * 날짜순 일별 시세를 수정주가 일봉으로 바꾼다.
+ * 전일 대비는 거래소 기준가에 대한 값이라, 종가에서 빼면 그날의 기준가가 된다. 기준가가 전일 종가와 다르면
+ * 액면분할·무상증자·배당락 등이 있었던 것이므로 그 비율만큼 이전 가격을 모두 조정한다. 최근 가격은 바뀌지 않는다.
+ */
+export function toAdjustedCandles(rows: Pick<DayRow, "date" | "open" | "high" | "low" | "close" | "change" | "volume">[]): Candle[] {
+  const candles: Candle[] = [];
+  let factor = 1;
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    const row = rows[index];
+    const price = (value: number) => Math.round(value * factor);
+    candles.push({
+      time: toMidnight(row.date), open: price(row.open), high: price(row.high), low: price(row.low), close: price(row.close),
+      volume: Math.round(row.volume / factor),
+    });
+    const basePrice = row.close - row.change;
+    if (index > 0 && basePrice > 0) factor *= basePrice / rows[index - 1].close;
+  }
+  return candles.reverse();
+}
 
 interface PublicDataOptions {
   fetch?: typeof fetch;
@@ -202,15 +219,14 @@ export class PublicDataProvider implements MarketDataProvider {
     return this.snapshot!;
   }
 
-  /** 종목의 전체 일봉. 한 번 받아 두면 다음 기준일까지 일·주·월봉에 함께 쓴다. */
+  /** 종목의 전체 일봉(수정주가). 한 번 받아 두면 다음 기준일까지 일·주·월봉에 함께 쓴다. */
   private daily(code: string, date: string): Promise<Candle[]> {
     const cached = this.history.get(code);
     if (cached?.date === date) return cached.daily;
     const daily = this.load({ likeSrtnCd: code, beginBasDt: HISTORY_BEGIN }).then((rows) =>
-      rows
-        .filter((row) => row.stock.code === code && row.date <= date)
-        .map(toCandle)
-        .sort((a, b) => a.time - b.time),
+      toAdjustedCandles(
+        rows.filter((row) => row.stock.code === code && row.date <= date).sort((a, b) => a.date.localeCompare(b.date)),
+      ),
     );
     const entry = { date, daily };
     this.history.set(code, entry);

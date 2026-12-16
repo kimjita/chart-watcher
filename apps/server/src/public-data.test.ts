@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createMarketServer } from "./index.js";
 import { kstMidnight, priceLimit } from "./market.js";
-import { PublicDataProvider } from "./public-data.js";
+import { PublicDataProvider, toAdjustedCandles } from "./public-data.js";
 
 const item = (basDt: string, over: Record<string, string> = {}) => ({
   basDt, srtnCd: "005930", isinCd: "KR7005930003", itmsNm: "삼성전자", mrktCtg: "KOSPI", clpr: "1010", vs: "10", fltRt: "1",
@@ -16,8 +16,14 @@ const ok = (items: unknown[], totalCount = items.length) =>
   ({ response: { header: { resultCode: "00", resultMsg: "NORMAL" }, body: { totalCount, items: items.length ? { item: items } : "" } } });
 const gatewayError = (code: string) => ({ OpenAPI_ServiceResponse: { cmmMsgHeader: { returnReasonCode: code } } });
 
+/** 1,000원을 유지하다가 마지막 날 10원 오른다. */
+const history = days.flatMap((day) => {
+  const over: Record<string, string> = day === days.at(-1) ? {} : { clpr: "1000", vs: "0", fltRt: "0" };
+  return [item(day, over), other(day, over)];
+});
+
 /** 조건에 맞는 행을 돌려주는 가짜 포털 */
-function fakePortal(rows = days.flatMap((day) => [item(day), other(day)])) {
+function fakePortal(rows = history) {
   const state = { rows, reply: null as null | (() => unknown), pageSize: Infinity };
   const request = vi.fn(async (input: unknown) => {
     const params = new URL(String(input)).searchParams;
@@ -107,6 +113,26 @@ describe("PublicDataProvider", () => {
     expect(String(error)).not.toContain("SECRET");
     portal.state.reply = null;
     expect(await provider.quotes(["005930"])).toHaveLength(1);
+  });
+});
+
+describe("toAdjustedCandles", () => {
+  const row = (date: string, close: number, change: number, volume = 100) =>
+    ({ date, open: close, high: close, low: close, close, change, volume });
+
+  it("5대 1 분할 전 가격은 나누고 거래량은 곱한다", () => {
+    const candles = toAdjustedCandles([row("20210414", 560_000, 0), row("20210415", 120_000, 8_000)]);
+    expect(candles[0]).toMatchObject({ open: 112_000, high: 112_000, low: 112_000, close: 112_000, volume: 500 });
+    expect(candles[1]).toMatchObject({ close: 120_000, volume: 100 });
+  });
+  it("여러 번 바뀐 기준가를 누적하고 병합도 처리한다", () => {
+    const candles = toAdjustedCandles([row("20210101", 1_000, 0), row("20210104", 500, 0), row("20210105", 5_000, 0)]);
+    expect(candles.map((candle) => candle.close)).toEqual([5_000, 5_000, 5_000]);
+  });
+  it("평소의 등락은 바꾸지 않는다", () => {
+    const closes = [1_000, 1_300, 910];
+    const candles = toAdjustedCandles([row("20210101", 1_000, 0), row("20210104", 1_300, 300), row("20210105", 910, -390)]);
+    expect(candles.map((candle) => candle.close)).toEqual(closes);
   });
 });
 
